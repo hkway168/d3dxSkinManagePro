@@ -67,6 +67,7 @@ class AddMods(object):
 
             core.construct.event.set_event(E.MODS_INDEX_UPDATE)
 
+            select_added_mod(self.SHA)
             core.additional.modify_item_data.ModifyItemData(self.SHA)
             return
 
@@ -263,6 +264,9 @@ class AddMods(object):
         core.module.mods_index.item_data_new(filepath, self.SHA, datacontent)
         self.windows.destroy()
 
+        # 选中刚刚添加成功的 Mod (主界面列表刷新后生效)
+        select_added_mod(self.SHA)
+
         # 保存输入记忆
         AddModInputCache.object_ = z_object
         AddModInputCache.grading = s_grading
@@ -271,6 +275,12 @@ class AddMods(object):
         AddModInputCache.author = z_author
         core.window.annotation_toplevel.withdraw()
 
+
+
+def select_added_mod(SHA: str) -> None:
+    """请求主界面选中刚添加成功的 Mod"""
+    try: core.window.interface.mods_manage.sbin_select_mod(SHA)
+    except Exception as e: core.log.error(f"选中新添加的 Mod 失败 {e.__class__}: {e}", L.WINDOS_MODS_MANAGE)
 
 
 def add_mod_is_file(filepath: str, filename: str = None):

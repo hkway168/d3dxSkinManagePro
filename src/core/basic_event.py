@@ -74,7 +74,7 @@ def migrate_thumbnail() -> str | None:
 
 
 def check_thumbnail_directory():
-    """未检测到 resources/thumbnail/<用户名> 文件夹时给予提示 (不自动创建)"""
+    """未检测到 resources/thumbnail/<用户名> 文件夹时给予提示, 点击确定后自动创建"""
     path = core.userenv.file.thumbnail
     if not isinstance(path, str) or os.path.isdir(path): return
 
@@ -82,11 +82,19 @@ def check_thumbnail_directory():
     core.window.messagebox.showwarning(
         title="未检测到缩略图文件夹",
         message=f"未检测到当前用户对应的缩略图文件夹：\n{os.path.abspath(path)}\n\n"
-                "请创建与用户名同名的文件夹并放入缩略图（可包含子文件夹），然后重新登录\n"
-                "也可以右键分类 / 对象设置缩略图，届时会自动创建")
+                "点击确定后将自动创建该文件夹，可放入缩略图（可包含子文件夹）\n"
+                "也可以右键分类 / 对象设置缩略图")
+    try:
+        os.makedirs(path, exist_ok=True)
+        core.log.info(f"已创建缩略图文件夹 {path}", L.CORE)
+    except Exception as e:
+        core.log.error(f"创建缩略图文件夹失败 {e.__class__}: {e}", L.CORE)
 
 
 def user_logged_in():
+    import libs.crash_trace
+    libs.crash_trace.write("event.user_logged_in", "begin")
+
     core.sync.addtask("加载所有 index 文件", core.module.index_manage.auto_load_all_index_file)
     core.sync.addtask("刷新模组管理", core.module.mods_manage.refresh)
     core.sync.addtask('更新 d3dx 信息', core.window.interface.d3dx_manage.update)
@@ -96,6 +104,7 @@ def user_logged_in():
     reload_thumbnail()
     if message is not None: core.window.messagebox.showinfo(title="用户级缩略图", message=message)
     check_thumbnail_directory()
+    libs.crash_trace.write("event.user_logged_in", "end")
 
 
 def user_logged_out():

@@ -36,3 +36,4 @@ class Interface(object):
     def initial(self):
         self.mods_manage.initial()
         self.d3dx_manage.initial()
+        self.tools.initial()

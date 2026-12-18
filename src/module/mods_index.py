@@ -262,6 +262,53 @@ class ModsIndex (object):
             core.construct.event.set_event(E.MODS_INDEX_UPDATE)
 
 
+    def items_data_new(self, from_: str, items: dict) -> int:
+        """批量写入新的 item 数据, 只保存一次 index 文件
+
+        已存在于索引中的 SHA 会被跳过, 返回实际写入的数量;
+        若 from_ 尚未加载而磁盘上已有该文件, 会先读入并合并其原有内容
+        """
+        if not items: return 0
+
+        with self.__call_lock:
+            if from_ not in self.__original_index:
+                content = {K.INDEX.MODS: {}}
+                if os.path.isfile(from_):
+                    try:
+                        with open(from_, "r", encoding="utf-8") as file_object:
+                            loaded = json.load(file_object)
+                        if isinstance(loaded, dict):
+                            content = loaded
+                    except Exception:
+                        ...
+
+                if not isinstance(content.get(K.INDEX.MODS), dict):
+                    content[K.INDEX.MODS] = {}
+                self.__original_index[from_] = content
+
+            original_mods = self.__original_index[from_][K.INDEX.MODS]
+            added = []
+            for SHA, data in items.items():
+                if SHA in self.__table_mods: continue
+
+                for key, value in self.__table_from.items():
+                    if SHA in value: value.remove(SHA)
+
+                original_mods[SHA] = data
+                self.__table_mods[SHA] = data
+                added.append(SHA)
+
+            if not added: return 0
+
+            self.__table_from.setdefault(from_, []).extend(added)
+            self.cache_update()
+            self.save_index_file(from_)
+
+        core.log.warn(f"批量新增 index 数据 {len(added)} 项", L.MODULE_MODS_INDEX)
+        core.construct.event.set_event(E.MODS_INDEX_UPDATE)
+        return len(added)
+
+
     def item_data_rekey(self, old_SHA: str, new_SHA: str, data: dict | None = None) -> bool:
         """将 item 的 SHA 由 old_SHA 替换为 new_SHA
 
@@ -298,6 +345,65 @@ class ModsIndex (object):
 
         core.construct.event.set_event(E.MODS_INDEX_UPDATE)
         return True
+
+
+    def rename_object(self, old: str, new: str) -> list[str]:
+        """将对象名称由 old 改为 new, 返回被改动的 SHA 列表
+
+        仅修改 index 数据中 item 的 object 字段, 每个受影响的 index 文件只写入一次;
+        写入失败时恢复已写入的文件与内存数据
+        """
+        core.log.warn(f"重命名 index 数据对象 {old} -> {new}", L.MODULE_MODS_INDEX)
+        with self.__call_lock:
+            if not old or not new or old == new: return []
+
+            grouped = {}
+            for SHA in self.get_object_sha_list(old):
+                from_ = self.get_sha_from(SHA)
+                if from_ is None or from_ not in self.__original_index: continue
+                grouped.setdefault(from_, []).append(SHA)
+
+            if not grouped: return []
+
+            # 备份受影响的 index 文件, 用于写入失败时回滚
+            backups = {}
+            for from_ in grouped:
+                try:
+                    with open(from_, "rb") as file_object:
+                        backups[from_] = file_object.read()
+                except OSError:
+                    backups[from_] = None
+
+            changed = []
+            try:
+                for from_, shas in grouped.items():
+                    for SHA in shas:
+                        self.__original_index[from_][K.INDEX.MODS][SHA][K.INDEX.OBJECT] = new
+                        self.__table_mods[SHA][K.INDEX.OBJECT] = new
+                        changed.append(SHA)
+
+                    self.save_index_file(from_)
+
+            except Exception:
+                for SHA in changed:
+                    self.__table_mods[SHA][K.INDEX.OBJECT] = old
+                    from_ = self.get_sha_from(SHA)
+                    if from_ is not None:
+                        self.__original_index[from_][K.INDEX.MODS][SHA][K.INDEX.OBJECT] = old
+
+                for from_, backup in backups.items():
+                    if backup is None: continue
+                    try:
+                        with open(from_, "wb") as file_object: file_object.write(backup)
+                    except OSError: ...
+
+                self.cache_update()
+                raise
+
+            self.cache_update()
+
+        core.construct.event.set_event(E.MODS_INDEX_UPDATE)
+        return changed
 
 
     def item_data_del(self, SHA: str):

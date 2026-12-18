@@ -12,6 +12,7 @@ from . import amend
 
 # libs
 import libs.logop
+import libs.crash_trace
 from constant import *
 
 import module
@@ -64,9 +65,11 @@ def run():
 
 
 def login(name):
+    libs.crash_trace.write("app.login", f"user={name!r}")
     log.info(f"登录用户名 \"{name}\"", L.CORE_LOGIN)
     userenv.login(name)
     window._login(name)
+    libs.crash_trace.write("app.login_done", f"user={name!r}")
 
     construct.event.set_event(E.USER_LOGGED_IN)
 
@@ -76,6 +79,7 @@ def logout():
         log.warn("没有已登录的用户", L.CORE_LOGOUT)
         return
 
+    libs.crash_trace.write("app.logout", f"user={userenv.user_name!r}")
     log.info(f"注销登录 \"{userenv.user_name}\"", L.CORE_LOGOUT)
 
     # 保存当前用户数据
@@ -107,6 +111,12 @@ def logout():
 
 def _exit():
     log.info("程序请求退出", L.CORE_EXIT)
+
+    try:
+        window.shutdown_tray()
+
+    except Exception as e:
+        log.error(f"清理系统托盘失败 {e.__class__}: {e}", L.CORE_EXIT)
 
     task_list = [
         (env.configuration._con_asve_as_json, (env.file.local.configuration, )),

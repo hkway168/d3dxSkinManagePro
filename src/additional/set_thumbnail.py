@@ -275,8 +275,13 @@ def _apply_thumbnail(name: str, source: str | io.BytesIO) -> None:
 
 
 def add_to_menu(menu, name: str | None) -> None:
-    """为分类 / 对象右键菜单追加设置缩略图的菜单项, name 为右键所在行的名称"""
+    """为分类 / 对象右键菜单追加设置缩略图的子菜单, name 为右键所在行的名称"""
     if not name: return
     menu.add_separator()
-    menu.add_command(label='设置缩略图…', command=lambda: select_thumbnail(name))
-    menu.add_command(label='使用剪贴板图片设置缩略图', command=lambda: paste_thumbnail(name))
+    menu.add_cascade(
+        label='设置缩略图',
+        items=[
+            ('选择图片', lambda: select_thumbnail(name)),
+            ('使用剪切板图片', lambda: paste_thumbnail(name)),
+        ],
+    )

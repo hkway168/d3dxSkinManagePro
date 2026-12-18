@@ -36,6 +36,24 @@ def scale(value: int | float) -> int:
     return int(round(value * _factor))
 
 
+def fit_columns(available: int, bases: list[int], minimums: list[int], reserve: int) -> list[int]:
+    """在 available 宽度内分配若干固定列, 为其余区域至少保留 reserve 宽度
+
+    available 足够时返回 bases; 不足时按各列可压缩空间 (base - minimum) 等比例压缩,
+    最低不低于 minimums; 全部压到最小仍不足时保持 minimums。
+    """
+    widths = list(bases)
+    deficit = sum(widths) + reserve - available
+    if deficit <= 0: return widths
+
+    capacities = [max(0, b - m) for b, m in zip(bases, minimums)]
+    total = sum(capacities)
+    if total <= 0: return widths
+
+    ratio = min(1.0, deficit / total)
+    return [b - round(c * ratio) for b, c in zip(bases, capacities)]
+
+
 def line_height() -> int:
     """默认字体单行高度 (像素)"""
     heights = []

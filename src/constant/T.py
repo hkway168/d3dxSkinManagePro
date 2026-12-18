@@ -78,6 +78,13 @@ ANNOTATION_OBJECT_MULTI_CLASS = """对象可属于多个分类
 切换不会修改分类文件，只有在关闭状态下编辑分类时才会按单分类规则保存
 默认开启，该项设置立即生效"""
 
+ANNOTATION_CLOSE_TO_TRAY = """关闭窗口时隐藏到系统托盘
+开启后在系统托盘常驻程序图标，点击关闭按钮不退出程序，
+而是把主窗口隐藏到系统托盘
+单击托盘图标可恢复主窗口，右键托盘图标可显示主窗口或退出程序
+
+默认关闭，该项设置立即生效"""
+
 ANNOTATION_XXMI_ROOT = """XXMI Launcher 所在目录
 3DMigoto 本体由 XXMI Launcher 负责下载与更新
 请选择包含「XXMI Launcher Config.json」

@@ -24,7 +24,7 @@ from constant import K, T
 from window import dpi
 
 # self
-from .add_mod import compute_file_sha1
+from .add_mod import compute_file_sha1, select_added_mod
 
 
 GRADING_OPTIONS = ['G - 大众级', 'P - 指导级', 'R - 成人级']
@@ -400,6 +400,9 @@ class AddModUnit (_EditForm):
         InputCache.tags = ' '.join(z_tags)
 
         self.close()
+
+        # 选中刚刚添加成功的 Mod (主界面列表刷新后生效)
+        select_added_mod(self.SHA)
         return True
 
 

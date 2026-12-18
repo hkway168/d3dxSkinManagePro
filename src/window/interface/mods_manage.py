@@ -8,6 +8,7 @@ from constant import *
 from .. import dpi
 
 CMD_UNLOAD = "--X--"
+UNCLASSIFIED = "未分类"
 
 # 选择列表的状态着色标签
 TAG_LOADED = "--state-loaded--"
@@ -26,6 +27,8 @@ class ModsManage(object):
 
         self.FC_WIDTH = S(200)
         self._preview_resize_job = None
+        self._pending_select_sha = None
+        self._applying_select = False
 
         self.value_entry_search = ttkbootstrap.StringVar()
 
@@ -33,16 +36,26 @@ class ModsManage(object):
         self.frame_body = ttkbootstrap.Frame(self.master)
         self.frame_body.pack(side="top", fill="both", expand=True, padx=S(10), pady=S(10))
 
-        self.frame_classification = ttkbootstrap.Frame(self.frame_body, width=S(220))
-        self.frame_objects = ttkbootstrap.Frame(self.frame_body, width=S(280))
-        self.frame_choice = ttkbootstrap.Frame(self.frame_body, width=S(340))
+        # 三列的基准宽度与最小宽度 (96 DPI 像素):
+        # 窗口变窄或高缩放比例下可用宽度不足时按比例压缩三列, 优先保证预览区不小于 420
+        self._column_bases = [S(220), S(280), S(340)]
+        self._column_mins = [S(150), S(190), S(230)]
+        self._preview_min_width = S(420)
+        self._column_widths = list(self._column_bases)
+        self._column_frame_width = 0
+
+        self.frame_classification = ttkbootstrap.Frame(self.frame_body, width=self._column_widths[0])
+        self.frame_objects = ttkbootstrap.Frame(self.frame_body, width=self._column_widths[1])
+        self.frame_choice = ttkbootstrap.Frame(self.frame_body, width=self._column_widths[2])
         self.frame_preview = ttkbootstrap.Frame(self.frame_body)
 
-        for frame in (self.frame_classification, self.frame_objects, self.frame_choice):
+        self._column_frames = (self.frame_classification, self.frame_objects, self.frame_choice)
+        for frame in self._column_frames:
             frame.pack_propagate(False)
             frame.pack(side="left", fill="y")
 
         self.frame_preview.pack(side="left", fill="both", expand=True)
+        self.frame_body.bind("<Configure>", self._on_body_configure)
 
         self.treeview_classification = ttkbootstrap.Treeview(self.frame_classification, show="tree headings", selectmode="extended")
         self.treeview_objects = ttkbootstrap.Treeview(self.frame_objects, show="tree headings", selectmode="extended", columns=("enabled",))
@@ -104,6 +117,19 @@ class ModsManage(object):
 
         # self.label_explain.bind("<Double-Button-3>",  lambda *_: self.refresh_classification())
         # self.label_explain.bind("<Button-1>",  lambda *_: core.module.mods_manage.refresh())
+
+
+    def _on_body_configure(self, event):
+        """主体区域宽度变化时重新分配三列宽度, 保证预览区不被挤没"""
+        if event.width == self._column_frame_width: return
+        self._column_frame_width = event.width
+
+        widths = dpi.fit_columns(event.width, self._column_bases, self._column_mins, self._preview_min_width)
+        if widths == self._column_widths: return
+        self._column_widths = widths
+
+        for frame, width in zip(self._column_frames, widths):
+            frame.configure(width=width)
 
 
     def initial(self):
@@ -316,6 +342,8 @@ class ModsManage(object):
                     image=core.window.treeview_thumbnail.get(class_)
                 )
 
+        self._apply_pending_select()
+
 
     def update_objects_list(self, *agrs):
         core.log.debug("更新对象列表", L.WINDOS_MODS_MANAGE)
@@ -482,6 +510,80 @@ class ModsManage(object):
     def sbin_get_select_choices(self):
         answer = self.treeview_choices.focus()
         return answer if answer else None
+
+
+    def _select_tree_item(self, tree, iid):
+        tree.selection_set(iid)
+        tree.focus(iid)
+        tree.see(iid)
+
+
+    def sbin_select_mod(self, SHA: str) -> None:
+        """请求在主界面选中指定 SHA 的 Mod
+
+        分类 / 对象 / Mod 列表尚未刷新完成时先记录请求, 待刷新完成后选中
+        """
+        if not SHA: return
+        self._pending_select_sha = SHA
+        self._apply_pending_select()
+
+
+    def _apply_pending_select(self) -> None:
+        """执行待选中的 Mod 请求: 依次选中所属分类、对象与该 Mod"""
+        if self._applying_select: return
+
+        SHA = self._pending_select_sha
+        if not SHA: return
+
+        item = core.module.mods_index.get_item(SHA)
+        if not isinstance(item, dict):
+            self._pending_select_sha = None
+            return
+
+        object_ = item.get(K.INDEX.OBJECT)
+        if not object_: return
+
+        # 缓存尚未刷新到包含该 Mod 时, 等待刷新完成后的列表更新再选中
+        if SHA not in core.module.mods_manage.get_object_sha_list(object_):
+            return
+
+        classes = core.module.mods_manage.get_object_classes(object_) or [UNCLASSIFIED]
+        class_ = self.sbin_get_select_classification()
+        if class_ not in classes:
+            class_ = classes[0]
+
+        self._applying_select = True
+        try:
+            if not self.treeview_classification.exists(class_):
+                self.update_classification_list()
+            if not self.treeview_classification.exists(class_): return
+
+            if self.sbin_get_select_classification() != class_:
+                self._select_tree_item(self.treeview_classification, class_)
+                self.update_objects_list()
+
+            if not self.treeview_objects.exists(object_):
+                self.update_objects_list()
+            if not self.treeview_objects.exists(object_): return
+
+            if self.sbin_get_select_objects() != object_:
+                self._select_tree_item(self.treeview_objects, object_)
+
+            self.update_choices_list()
+
+            # 搜索条件将刚添加的 Mod 过滤掉时清空搜索
+            if not self.treeview_choices.exists(SHA) and self.value_entry_search.get():
+                self.value_entry_search.set("")
+                self.update_choices_list()
+
+            if not self.treeview_choices.exists(SHA): return
+
+            self._select_tree_item(self.treeview_choices, SHA)
+            self._pending_select_sha = None
+            self.sbin_update_preview(SHA)
+
+        finally:
+            self._applying_select = False
 
 
     def on_mouse_move(self, event):

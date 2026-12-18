@@ -2,6 +2,7 @@
 
 # std
 import os
+import fnmatch
 import threading
 
 # install
@@ -38,6 +39,43 @@ def _check_classname(classname: str) -> str | None:
     for chat in illegalchat:
         if chat in classname: return "分类名称包含非法字符"
     return None
+
+
+def _check_object_name(name: str) -> str | None:
+    if not name: return "对象名称不能为空"
+    if "*" in name or "?" in name: return "对象名称不能包含通配符 * 或 ?"
+    return set_thumbnail.check_name(name)
+
+
+def _object_exists(name: str) -> bool:
+    """对象名称是否已被占用 (index 中已有 Mod, 或任一分类参照中有精确名称)"""
+    if core.module.mods_index.get_object_sha_list(name): return True
+    for classname in core.module.mods_manage.get_class_list():
+        if classname == UNCLASSIFIED: continue
+        if name in core.module.mods_manage.get_reference_object_list(classname): return True
+    return False
+
+
+def _check_rename_object(old: str, new: str) -> str | None:
+    errormsg = _check_object_name(new)
+    if errormsg is not None: return errormsg
+    if old.lower() == new.lower(): return "新名称不能仅与原名大小写不同"
+    if _object_exists(new): return f'对象 "{new}" 已存在'
+    return None
+
+
+def _losing_pattern_classes(old: str, new: str) -> list[str]:
+    """重命名后不再匹配其通配规则, 因而会从分类中消失的分类列表"""
+    result = []
+    for classname in core.module.mods_manage.get_class_list():
+        if classname == UNCLASSIFIED: continue
+        references = core.module.mods_manage.get_reference_object_list(classname)
+        patterns = [x for x in references if "*" in x or "?" in x]
+        if not patterns: continue
+        if not any(fnmatch.fnmatch(old, x) for x in patterns): continue
+        if any(fnmatch.fnmatch(new, x) for x in patterns): continue
+        result.append(classname)
+    return result
 
 
 def _write_classification_file(classname: str, content: str) -> None:
@@ -492,14 +530,22 @@ class AddObject (_Dialog):
 
 
 class ManageObjects (_ManageList):
-    """管理子对象: 调整分类中对象的顺序 / 从分类中移除对象"""
+    """管理子对象: 调整分类中对象的顺序 / 重命名对象 / 从分类中移除对象"""
     title = '管理子对象'
     delete_text = '移除'
     empty_text = '该分类下暂无对象'
+    renamable = True
+    rename_label = '对象名称'
 
     def __init__(self, classname: str, preset: str | None = None):
         self.classname = classname
         super().__init__(preset)
+
+    def install(self):
+        super().install()
+        _alt_set = core.window.annotation_toplevel.register
+        _alt_set(self.Entry_rename, T.ANNOTATION_OBJECT, 2)
+        _alt_set(self.Button_delete, T.ANNOTATION_MODIFY_CLASS_DELETE, 2)
 
     def install_header(self):
         self.Frame_parent = ttkbootstrap.Frame(self.windows)
@@ -522,6 +568,27 @@ class ManageObjects (_ManageList):
 
     def save_order(self, order):
         core.module.mods_manage.set_reference_object_list(self.classname, order)
+
+    def bin_rename(self, *args):
+        """重命名前先校验并请求确认, 确认后交由基类执行 rename_item 并更新列表"""
+        old = self.selected()
+        if old not in self.order: return
+
+        new = self.Entry_rename.get().strip()
+        if new == old: return
+
+        errormsg = _check_rename_object(old, new)
+        if errormsg is not None:
+            self.Label_errormsg.config(text=errormsg)
+            return
+
+        if not _confirm_rename_object(old, new, parent=self.windows): return
+
+        core.log.debug(f"重命名对象 \"{old}\" -> \"{new}\" ")
+        super().bin_rename()
+
+    def rename_item(self, old, new):
+        return rename_object(old, new)
 
     def delete_item(self, name):
         message = f'确定要将对象 "{name}" 从分类 "{self.classname}" 中移除吗？\n\n对应的 Mod 不会被删除。'
@@ -620,6 +687,62 @@ def manage_objects(classname: str, preset: str | None = None):
     _start(ManageObjects, classname, preset)
 
 
+def _confirm_rename_object(old: str, new: str, parent=None) -> bool:
+    sha_count = len(core.module.mods_index.get_object_sha_list(old))
+    message = f'确定要将对象 "{old}" 重命名为 "{new}" 吗？\n\n'
+    if sha_count:
+        message += f'该对象下的 {sha_count} 个 Mod 将一并改为新名称。\n\n'
+
+    losing = _losing_pattern_classes(old, new)
+    if losing:
+        names = "、".join(f'"{x}"' for x in losing)
+        message += f'重命名后将不再匹配分类 {names} 的通配规则，该对象会从这些分类中消失。\n\n'
+
+    message += '此操作会修改索引文件与分类参照，且不可撤销。'
+    return _askyesno('重命名对象', message, parent=parent)
+
+
+def rename_object(old: str, new: str) -> str | None:
+    """将对象 old 重命名为 new: 迁移其下全部 Mod 的索引、分类参照与缩略图
+
+    成功返回 None, 失败返回错误信息
+    """
+    if not old or not new or old == new: return None
+
+    errormsg = _check_rename_object(old, new)
+    if errormsg is not None: return errormsg
+
+    try:
+        shas = core.module.mods_index.rename_object(old, new)
+
+    except Exception as e:
+        core.log.error(f"重命名对象 \"{old}\" -> \"{new}\" 失败 {e.__class__}: {e}")
+        return f'重命名失败: {e}'
+
+    try:
+        core.module.mods_manage.rename_reference_object(old, new)
+
+    except Exception as e:
+        core.log.error(f"重命名对象 \"{old}\" -> \"{new}\" 更新分类参照失败 {e.__class__}: {e}")
+
+        # 回滚已修改的 index 数据
+        if shas:
+            try:
+                core.module.mods_index.rename_object(new, old)
+            except Exception as e2:
+                core.log.error(f"回滚对象 \"{new}\" -> \"{old}\" 失败 {e2.__class__}: {e2}")
+
+        return f'重命名失败: {e}'
+
+    set_thumbnail.copy_thumbnail(old, new)
+    core.module.mods_manage.refresh()
+
+    core.log.debug(f"对象 \"{old}\" 重命名为 \"{new}\" ")
+    try: core.window.status.set_status(f"已将对象 \"{old}\" 重命名为 \"{new}\"")
+    except Exception: ...
+    return None
+
+
 def move_object_to_class(object_: str, classname: str, from_classname: str | None = None):
     """将对象移动到指定分类 (追加到目标分类参照文件末尾, 并从原分类中移除)"""
     if not object_ or not classname or classname == UNCLASSIFIED: return
@@ -655,6 +778,7 @@ def move_object_to_class(object_: str, classname: str, from_classname: str | Non
 
 classification_menu: ClassificationContextMenu | None = None
 object_menu: ObjectContextMenu | None = None
+
 
 
 def bind_context_menu(interface):

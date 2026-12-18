@@ -339,6 +339,11 @@ class ImageTkThumbnailGroup(object):
         return True
 
 
+    def get_exact(self, name: str) -> PIL.ImageTk.PhotoImage:
+        """仅按名称精确获取, 不进行近似匹配, 不存在时返回空白图像"""
+        return self.__table.get(name, self.__none)
+
+
     def get(self, name: str) -> PIL.ImageTk.PhotoImage:
         if name in self.__table:
             return self.__table[name]

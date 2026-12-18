@@ -118,6 +118,22 @@ class D3dxManage(object):
         self.label_object_multi_class.pack(side="left", padx=(0, 5))
         self.checkbutton_object_multi_class.pack(side="right")
 
+        self.value_close_to_tray = ttkbootstrap.BooleanVar(value=bool(core.env.configuration.close_to_tray))
+
+        self.frame_close_to_tray = ttkbootstrap.Frame(self.labelframe_global)
+        self.label_close_to_tray = ttkbootstrap.Label(self.frame_close_to_tray, text="关闭窗口时隐藏到系统托盘")
+        self.checkbutton_close_to_tray = ttkbootstrap.Checkbutton(
+            self.frame_close_to_tray,
+            variable=self.value_close_to_tray,
+            bootstyle="round-toggle",
+            takefocus=False,
+            command=self.bin_set_close_to_tray
+        )
+
+        self.frame_close_to_tray.pack(side="top", fill="x", padx=10, pady=(0, 10))
+        self.label_close_to_tray.pack(side="left", padx=(0, 5))
+        self.checkbutton_close_to_tray.pack(side="right")
+
 
         self.labelframe_xxmi = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="XXMI Launcher")
         self.labelframe_gamepath = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="游戏路径")
@@ -172,6 +188,7 @@ class D3dxManage(object):
         # 配置修正在界面创建之后执行, 这里重新同步一次
         self.value_show_empty_objects.set(bool(core.env.configuration.show_empty_objects))
         self.value_object_multi_class.set(core.env.configuration.pro_object_multi_class is not False)
+        self.value_close_to_tray.set(bool(core.env.configuration.close_to_tray))
         self.sbin_update_thumbnail_approximate()
 
         _alt_set = core.window.annotation_toplevel.register
@@ -185,6 +202,8 @@ class D3dxManage(object):
         _alt_set(self.label_show_empty_objects, T.ANNOTATION_SHOW_EMPTY_OBJECTS, 2)
         _alt_set(self.checkbutton_object_multi_class, T.ANNOTATION_OBJECT_MULTI_CLASS, 2)
         _alt_set(self.label_object_multi_class, T.ANNOTATION_OBJECT_MULTI_CLASS, 2)
+        _alt_set(self.checkbutton_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
+        _alt_set(self.label_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
 
         _alt_set(self.entry_xxmi, T.ANNOTATION_XXMI_ROOT, 2)
         _alt_set(self.button_choice_xxmi, T.ANNOTATION_XXMI_ROOT, 2)
@@ -222,6 +241,7 @@ class D3dxManage(object):
         self.sbin_update_thumbnail_approximate()
         self.value_show_empty_objects.set(bool(core.env.configuration.show_empty_objects))
         self.value_object_multi_class.set(core.env.configuration.pro_object_multi_class is not False)
+        self.value_close_to_tray.set(bool(core.env.configuration.close_to_tray))
 
         _GamePath = core.userenv.configuration.GamePath
         if _GamePath is None: _GamePath = "< 未设置 >"
@@ -370,6 +390,12 @@ class D3dxManage(object):
         # 分类归属规则变化, 需要重新读取分类参照并重建分类列表 (不会改写分类文件)
         if core.userenv.user_name is not Ellipsis:
             core.sync.addtask("刷新模组管理", core.module.mods_manage.refresh)
+
+
+    def bin_set_close_to_tray(self, *_):
+        enabled = bool(self.value_close_to_tray.get())
+        core.env.configuration.close_to_tray = enabled
+        core.window.tray_apply(enabled)
 
 
     def bin_selection_clear(self, *args, **kwds):

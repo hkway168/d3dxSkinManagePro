@@ -10,6 +10,9 @@ if sys.stdout is None:
 if sys.stderr is None:
     sys.stderr = open(os.devnull, "w", encoding="utf-8")
 
+import libs.crash_trace
+libs.crash_trace.enable()
+
 import core
 
 
@@ -20,7 +23,15 @@ except Exception: ...
 
 
 def main():
+    try:
+        libs.crash_trace.install_tk_excepthook(core.window.mainwindow)
+
+    except Exception as e:
+        libs.crash_trace.write("tk.hook_failed", f"{e.__class__.__name__}: {e}")
+
+    libs.crash_trace.write("app.run", "begin")
     core.run()
+    libs.crash_trace.write("app.run", "end")
 
 
 if __name__ == '__main__':

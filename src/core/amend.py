@@ -37,6 +37,10 @@ def env_config_amend():
     if not isinstance(core.env.configuration.pro_object_multi_class, bool):
         core.env.configuration.pro_object_multi_class = True
 
+    # 关闭窗口时是否隐藏到系统托盘, 默认关闭
+    if not isinstance(core.env.configuration.close_to_tray, bool):
+        core.env.configuration.close_to_tray = False
+
     # 打开文件 / 目录的方式 (移植自原版, 可在配置文件中改为其他文件管理器)
     if not isinstance(core.env.configuration.view_explorer_path, str):
         core.env.configuration.view_explorer_path = "explorer"

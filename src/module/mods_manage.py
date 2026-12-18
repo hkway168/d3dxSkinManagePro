@@ -335,6 +335,48 @@ class ModsManage (object):
         core.construct.event.set_event(E.MODS_MANAGE_CACHE_REFRESHED)
 
 
+    def rename_reference_object(self, old: str, new: str) -> list[str]:
+        """将分类参照中的精确对象名称 old 改为 new (通配规则不变), 返回有改动的分类列表
+
+        保持对象在分类中的原有位置; 写入失败时恢复已写入的文件与内存数据
+        """
+        if not old or not new or old == new: return []
+
+        with self.__call_lock:
+            old_reference = {c: list(v) for c, v in self.__reference_classification.items() if old in v}
+            if not old_reference: return []
+
+            changes = {
+                c: list(dict.fromkeys(new if x == old else x for x in v))
+                for c, v in old_reference.items()
+            }
+
+            backups = {}
+            for class_ in changes:
+                path = os.path.join(core.userenv.directory.classification, class_)
+                try:
+                    with open(path, "rb") as file_object: backups[class_] = file_object.read()
+                except OSError: backups[class_] = None
+
+            try:
+                for class_, objects in changes.items():
+                    self.__write_reference_file(class_, objects)
+                    self.__reference_classification[class_] = objects
+
+            except Exception:
+                for class_, backup in backups.items():
+                    if backup is None: continue
+                    path = os.path.join(core.userenv.directory.classification, class_)
+                    try:
+                        with open(path, "wb") as file_object: file_object.write(backup)
+                    except OSError: ...
+                    self.__reference_classification[class_] = old_reference[class_]
+                raise
+
+        core.construct.event.set_event(E.MODS_MANAGE_CACHE_REFRESHED)
+        return list(changes)
+
+
     def get_object_sha_list(self, object_: str) -> list[str]:
         return self.__local_object_sha_lst.get(object_, []).copy()
 
