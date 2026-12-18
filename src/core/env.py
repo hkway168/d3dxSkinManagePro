@@ -12,7 +12,7 @@ from .structure import *
 
 PROJECT = "d3dxSkinManagePro"
 
-VERSION = "1.2.2"
+VERSION = "1.3.0"
 
 CODE_NAME = "kamisa"
 
@@ -49,6 +49,7 @@ class file (static):
         t7z = __(base.local, "7zip", "7z.exe")
         iconbitmap = __(base.local, "iconbitmap.ico")
         configuration = __(base.local, "configuration")
+        screenshot_tool = __(base.local, "screenshot_tool.json")
 
 
 class configuration(libs.econfiguration.Configuration):
@@ -59,6 +60,7 @@ class configuration(libs.econfiguration.Configuration):
     xxmi_launcher_root: str # XXMI Launcher 根目录 (配置文件所在目录)
     show_empty_objects: bool # 对象列表是否显示没有本地 Mod 的对象
     pro_object_multi_class: bool # 是否允许一个对象同时属于多个分类 (与原版一致, 默认开启)
+    close_to_tray: bool # 关闭窗口时隐藏到系统托盘 (默认关闭)
     view_explorer_path: str # 打开文件 / 目录所使用的文件管理器
     view_file_rule: str # 打开文件时的参数规则
     view_directory_rule: str # 打开目录时的参数规则
