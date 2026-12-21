@@ -58,8 +58,6 @@ class configuration(libs.econfiguration.Configuration):
     style_theme: str # 原版主题风格 (仅用于迁移, 本程序使用 pro_style_theme)
     pro_style_theme: str # 主题风格
     xxmi_launcher_root: str # XXMI Launcher 根目录 (配置文件所在目录)
-    show_empty_objects: bool # 对象列表是否显示没有本地 Mod 的对象
-    pro_object_multi_class: bool # 是否允许一个对象同时属于多个分类 (与原版一致, 默认开启)
     close_to_tray: bool # 关闭窗口时隐藏到系统托盘 (默认关闭)
     view_explorer_path: str # 打开文件 / 目录所使用的文件管理器
     view_file_rule: str # 打开文件时的参数规则

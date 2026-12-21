@@ -70,6 +70,18 @@ def _size_text(size: int) -> str:
     return f"{size / 1024 / 1024:.2f} MiB"
 
 
+def _bind_wrap(label, container, reserved=lambda: 0, minimum: int = 80, margin: int = 0):
+    """按容器宽度为 label 设置自动换行宽度, reserved 为同行其他控件占用的宽度"""
+    def on_configure(event):
+        try: extra = reserved() if callable(reserved) else reserved
+        except Exception: extra = 0
+        width = max(dpi.scale(minimum), event.width - extra - margin)
+        if int(label.cget("wraplength") or 0) != width:
+            label.configure(wraplength=width)
+
+    container.bind("<Configure>", on_configure, add="+")
+
+
 def default_new_user_name(source_user: str) -> str:
     """根据导出包来源用户名生成可用的新用户名"""
     verify = core.module.user_manage.verify_user_name
@@ -228,9 +240,61 @@ class ModPackTool (object):
         if not self.offline: self._build_export(self.tab_export)
         self._build_import(self.tab_import)
 
-        dialogs.center_window(self.window)
+        self._apply_geometry()
         self.window.deiconify()
         self.window.focus_set()
+
+
+    def _compact_layout(self):
+        """工作区高度非常紧张时收紧各处内边距, 为中间内容腾出空间"""
+        if getattr(self, "_compact", False): return
+        self._compact = True
+        self.notebook.pack_configure(pady=4)
+        for name in ("tab_export", "tab_import"):
+            tab = getattr(self, name, None)
+            if tab is None: continue
+            tab.configure(padding=5)
+            for child in tab.winfo_children():
+                if isinstance(child, ttkbootstrap.LabelFrame):
+                    child.configure(padding=5)
+
+
+    def _apply_geometry(self):
+        """按内容和屏幕可用区域自适应窗口大小; 空间不足时压缩分类列表并允许滚动"""
+        self.window.update_idletasks()
+        max_w, max_h = dialogs.max_window_size(self.window)
+
+        list_min = dpi.scale(48)
+        has_list = hasattr(self, "scroll_classes")
+        if has_list:
+            canvas = self.scroll_classes.canvas
+            natural_list = int(canvas.cget("height"))
+            fixed_h = self.window.winfo_reqheight() - natural_list
+            if fixed_h + list_min > max_h:
+                self._compact_layout()
+                self.window.update_idletasks()
+                fixed_h = self.window.winfo_reqheight() - natural_list
+            available = max(list_min, max_h - fixed_h)
+            new_list = max(list_min, min(natural_list, available))
+            if new_list != natural_list:
+                canvas.configure(height=new_list)
+                self.window.update_idletasks()
+
+        width = min(self.window.winfo_reqwidth(), max_w)
+        height = min(self.window.winfo_reqheight(), max_h)
+        dialogs.center_window(self.window, width=width, height=height)
+
+        # 宽度最小值按不可换行的控件估算, 再小会导致按钮/勾选项被裁掉
+        content_w = getattr(self, "_min_abs_w", 0)
+        for part in getattr(self, "_min_width_parts", []):
+            content_w = max(content_w, part.winfo_reqwidth())
+        min_w = min(width, max(dpi.scale(360), content_w + dpi.scale(56)))
+        if has_list:
+            fixed_h = self.window.winfo_reqheight() - int(canvas.cget("height"))
+            min_h = min(height, fixed_h + list_min)
+        else:
+            min_h = min(height, dpi.scale(320))
+        self.window.minsize(min_w, max(dpi.scale(120), min_h))
 
 
     # ================================================================ 导出页
@@ -239,11 +303,11 @@ class ModPackTool (object):
         muted = _muted_foreground()
 
         frame_dest = ttkbootstrap.LabelFrame(master, text="导出位置", padding=10)
-        frame_dest.pack(side="top", fill="x")
 
         frame_dest.columnconfigure(1, weight=1)
 
-        ttkbootstrap.Label(frame_dest, text="导出到文件夹").grid(row=0, column=0, sticky="w", pady=(0, pad))
+        label_dest = ttkbootstrap.Label(frame_dest, text="导出到文件夹")
+        label_dest.grid(row=0, column=0, sticky="w", pady=(0, pad))
         self.var_export_dest = tkinter.StringVar()
         default_dest = os.path.join(os.path.expanduser("~"), "Desktop")
         if os.path.isdir(default_dest): self.var_export_dest.set(default_dest)
@@ -260,10 +324,13 @@ class ModPackTool (object):
         self.var_export_name = tkinter.StringVar(value=default_name)
         self.entry_export_name = ttkbootstrap.Entry(frame_dest, textvariable=self.var_export_name)
         self.entry_export_name.grid(row=1, column=1, sticky="ew", padx=(0, pad))
-        ttkbootstrap.Label(frame_dest, text="包内为 分类/对象/文件", foreground=muted).grid(row=1, column=2, sticky="w")
+        label_layout = ttkbootstrap.Label(frame_dest, text="包内为 分类/对象/文件", foreground=muted, justify="left")
+        label_layout.grid(row=2, column=1, columnspan=2, sticky="w", pady=(pad, 0))
+        _bind_wrap(label_layout, frame_dest,
+                   reserved=lambda: label_dest.winfo_reqwidth() + dpi.scale(20),
+                   minimum=90, margin=dpi.scale(34))
 
         frame_range = ttkbootstrap.LabelFrame(master, text="导出范围 (对象归入其第一个分类)", padding=10)
-        frame_range.pack(side="top", fill="x", pady=(10, 0))
 
         frame_range_top = ttkbootstrap.Frame(frame_range)
         frame_range_top.pack(side="top", fill="x", pady=(0, pad))
@@ -274,7 +341,7 @@ class ModPackTool (object):
                             command=lambda: self._toggle_classes(True)).pack(side="right", padx=(0, pad))
 
         self.scroll_classes = _ScrollFrame(frame_range, height=dpi.scale(110))
-        self.scroll_classes.pack(side="top", fill="x")
+        self.scroll_classes.pack(side="top", fill="both", expand=True)
 
         try: classes = core.module.mods_manage.get_class_list()
         except Exception: classes = []
@@ -289,18 +356,29 @@ class ModPackTool (object):
                 side="top", anchor="w", padx=4)
 
         frame_extra = ttkbootstrap.LabelFrame(master, text="附加内容", padding=10)
-        frame_extra.pack(side="top", fill="x", pady=(10, 0))
 
         self.var_export_preview = tkinter.BooleanVar(value=True)
         self.var_export_thumbnail = tkinter.BooleanVar(value=True)
-        ttkbootstrap.Checkbutton(frame_extra, text="包含预览图 (_preview)", variable=self.var_export_preview,
-                                 cursor="hand2").pack(side="left", padx=(0, dpi.scale(18)))
-        ttkbootstrap.Checkbutton(frame_extra, text="包含缩略图 (_thumbnail)", variable=self.var_export_thumbnail,
-                                 cursor="hand2").pack(side="left")
-        ttkbootstrap.Label(frame_extra, text="直接复制原始 Mod 文件, 不解压缓存", foreground=muted).pack(side="right")
+        frame_export_checks = ttkbootstrap.Frame(frame_extra)
+        frame_export_checks.pack(side="top", fill="x")
+        check_preview = ttkbootstrap.Checkbutton(frame_export_checks, text="包含预览图 (_preview)",
+                                                 variable=self.var_export_preview, cursor="hand2")
+        check_preview.pack(side="left", padx=(0, dpi.scale(18)))
+        check_thumbnail = ttkbootstrap.Checkbutton(frame_export_checks, text="包含缩略图 (_thumbnail)",
+                                                   variable=self.var_export_thumbnail, cursor="hand2")
+        check_thumbnail.pack(side="left")
+        label_export_hint = ttkbootstrap.Label(frame_extra, text="直接复制原始 Mod 文件, 不解压缓存", foreground=muted,
+                                               justify="left")
+        label_export_hint.pack(side="top", anchor="w", pady=(pad, 0))
+        _bind_wrap(label_export_hint, frame_extra, minimum=90, margin=dpi.scale(24))
 
         frame_action = ttkbootstrap.Frame(master)
-        frame_action.pack(side="top", fill="x", pady=(10, 0))
+
+        # 先固定底部操作区与附加内容, 中间的分类列表占据剩余空间; 窗口缩小时按钮与进度条不会被裁掉
+        frame_action.pack(side="bottom", fill="x", pady=(dpi.scale(10), 0))
+        frame_extra.pack(side="bottom", fill="x", pady=(dpi.scale(10), 0))
+        frame_dest.pack(side="top", fill="x")
+        frame_range.pack(side="top", fill="both", expand=True, pady=(dpi.scale(10), 0))
 
         self.progress_export = ttkbootstrap.Progressbar(frame_action, maximum=100, value=0)
         self.progress_export.pack(side="top", fill="x", pady=(0, pad))
@@ -319,6 +397,32 @@ class ModPackTool (object):
                                                       bootstyle="info-outline", cursor="hand2", state="disabled",
                                                       command=self.bin_open_export_dir)
         self.button_export_open.pack(side="right")
+
+        # 供自适应最小宽度参考: 同行并排且不能换行的控件
+        self._min_width_parts = list(getattr(self, "_min_width_parts", [])) + [
+            frame_buttons, frame_range_top, frame_export_checks]
+        self._min_abs_w = max(getattr(self, "_min_abs_w", 0),
+                              label_dest.winfo_reqwidth() + self.button_export_dest.winfo_reqwidth() + dpi.scale(160))
+
+
+    def _ensure_import_fits(self):
+        """包内容说明变长时适当增高窗口, 避免底部选项与按钮被挤出"""
+        if not self._alive() or self.window.winfo_width() <= 1: return
+        try:
+            self.window.update_idletasks()
+            max_w, max_h = dialogs.max_window_size(self.window)
+            w, h = self.window.winfo_width(), self.window.winfo_height()
+            need_h = min(self.window.winfo_reqheight(), max_h)
+            if need_h <= h: return
+
+            area_x, area_y, area_w, area_h = dialogs.work_area(self.window)
+            frame_h = dpi.scale(dialogs.FRAME_HEIGHT_RESERVE)
+            x = min(max(area_x, self.window.winfo_x()), area_x + max(0, area_w - w - dpi.scale(dialogs.FRAME_WIDTH_RESERVE)))
+            y = self.window.winfo_y()
+            y = min(max(area_y, y), area_y + max(0, area_h - need_h - frame_h))
+            self.window.geometry(f"{w}x{need_h}+{x}+{y}")
+        except Exception:
+            ...
 
 
     def _toggle_classes(self, value: bool):
@@ -450,10 +554,10 @@ class ModPackTool (object):
         muted = _muted_foreground()
 
         frame_package = ttkbootstrap.LabelFrame(master, text="导出包", padding=10)
-        frame_package.pack(side="top", fill="x")
         frame_package.columnconfigure(1, weight=1)
 
-        ttkbootstrap.Label(frame_package, text="导出包文件夹").grid(row=0, column=0, sticky="w")
+        label_path = ttkbootstrap.Label(frame_package, text="导出包文件夹")
+        label_path.grid(row=0, column=0, sticky="w")
         self.var_import_path = tkinter.StringVar()
         self.entry_import_path = ttkbootstrap.Entry(frame_package, textvariable=self.var_import_path, width=52)
         self.entry_import_path.grid(row=0, column=1, sticky="ew", padx=(0, pad))
@@ -464,29 +568,47 @@ class ModPackTool (object):
                                                          cursor="hand2", command=self.bin_inspect)
         self.button_import_inspect.grid(row=0, column=3)
 
-        ttkbootstrap.Label(frame_package, text="选择包含 _manifest.json 的导出包文件夹", foreground=muted).grid(
-            row=1, column=1, sticky="w", pady=(pad, 0))
+        label_path_hint = ttkbootstrap.Label(frame_package, text="选择包含 _manifest.json 的导出包文件夹",
+                                             foreground=muted, justify="left")
+        label_path_hint.grid(row=1, column=1, columnspan=3, sticky="w", pady=(pad, 0))
+        _bind_wrap(label_path_hint, frame_package,
+                   reserved=lambda: label_path.winfo_reqwidth() + dpi.scale(20),
+                   minimum=90, margin=dpi.scale(34))
 
         frame_summary = ttkbootstrap.LabelFrame(master, text="包内容", padding=10)
-        frame_summary.pack(side="top", fill="x", pady=(10, 0))
 
         self.var_import_summary = tkinter.StringVar(value="尚未选择导出包")
-        ttkbootstrap.Label(frame_summary, textvariable=self.var_import_summary, justify="left", anchor="w",
-                           wraplength=dpi.scale(620)).pack(side="top", fill="x")
+        label_summary = ttkbootstrap.Label(frame_summary, textvariable=self.var_import_summary, justify="left", anchor="w",
+                                           wraplength=dpi.scale(620))
+        self.label_summary = label_summary
+        label_summary.pack(side="top", fill="x")
+        _bind_wrap(label_summary, frame_summary, minimum=120, margin=dpi.scale(24))
+        self.var_import_summary.trace_add("write", lambda *_: self._ui(self._ensure_import_fits))
 
         frame_extra = ttkbootstrap.LabelFrame(master, text="导入选项", padding=10)
-        frame_extra.pack(side="top", fill="x", pady=(10, 0))
 
         self.var_import_preview = tkinter.BooleanVar(value=True)
         self.var_import_thumbnail = tkinter.BooleanVar(value=True)
-        ttkbootstrap.Checkbutton(frame_extra, text="还原预览图", variable=self.var_import_preview,
-                                 cursor="hand2").pack(side="left", padx=(0, dpi.scale(18)))
-        ttkbootstrap.Checkbutton(frame_extra, text="还原缩略图", variable=self.var_import_thumbnail,
-                                 cursor="hand2").pack(side="left", padx=(0, dpi.scale(18)))
-        ttkbootstrap.Label(frame_extra, text="已存在的 Mod / 预览图 / 缩略图不会被覆盖, 仅追加缺失内容", foreground=muted).pack(side="right")
+        frame_import_checks = ttkbootstrap.Frame(frame_extra)
+        frame_import_checks.pack(side="top", fill="x")
+        check_import_preview = ttkbootstrap.Checkbutton(frame_import_checks, text="还原预览图",
+                                                        variable=self.var_import_preview, cursor="hand2")
+        check_import_preview.pack(side="left", padx=(0, dpi.scale(18)))
+        check_import_thumbnail = ttkbootstrap.Checkbutton(frame_import_checks, text="还原缩略图",
+                                                          variable=self.var_import_thumbnail, cursor="hand2")
+        check_import_thumbnail.pack(side="left")
+        label_import_hint = ttkbootstrap.Label(frame_extra, text="已存在的 Mod / 预览图 / 缩略图不会被覆盖, 仅追加缺失内容",
+                                               foreground=muted, justify="left")
+        label_import_hint.pack(side="top", anchor="w", pady=(pad, 0))
+        _bind_wrap(label_import_hint, frame_extra, minimum=90, margin=dpi.scale(24))
 
         frame_action = ttkbootstrap.Frame(master)
-        frame_action.pack(side="top", fill="x", pady=(10, 0))
+
+        # 先固定底部操作区与导入选项, 窗口较矮时优先保证按钮与选项可见
+        frame_action.pack(side="bottom", fill="x", pady=(dpi.scale(10), 0))
+        frame_extra.pack(side="bottom", fill="x", pady=(dpi.scale(10), 0))
+        frame_package.pack(side="top", fill="x")
+        frame_summary.pack(side="top", fill="x", pady=(dpi.scale(10), 0))
 
         self.progress_import = ttkbootstrap.Progressbar(frame_action, maximum=100, value=0)
         self.progress_import.pack(side="top", fill="x", pady=(0, pad))
@@ -501,6 +623,13 @@ class ModPackTool (object):
         self.button_import_cancel = ttkbootstrap.Button(frame_buttons, text="取消", width=8, bootstyle="danger-outline",
                                                         cursor="hand2", command=self.bin_cancel, state="disabled")
         self.button_import_cancel.pack(side="left", padx=(pad, 0))
+
+        # 供自适应最小宽度参考: 同行并排且不能换行的控件
+        self._min_width_parts = list(getattr(self, "_min_width_parts", [])) + [
+            frame_buttons, frame_import_checks]
+        self._min_abs_w = max(getattr(self, "_min_abs_w", 0),
+                              label_path.winfo_reqwidth() + self.button_import_browse.winfo_reqwidth()
+                              + self.button_import_inspect.winfo_reqwidth() + dpi.scale(160))
 
 
     def bin_browse_import_path(self, *_):

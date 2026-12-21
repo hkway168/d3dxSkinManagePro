@@ -86,38 +86,6 @@ class D3dxManage(object):
         self.label_thumbnail_approximate.pack(side="left", padx=(0, 5))
         self.combobox_thumbnail_approximate.pack(side="right")
 
-        self.value_show_empty_objects = ttkbootstrap.BooleanVar(value=bool(core.env.configuration.show_empty_objects))
-
-        self.frame_show_empty_objects = ttkbootstrap.Frame(self.labelframe_global)
-        self.label_show_empty_objects = ttkbootstrap.Label(self.frame_show_empty_objects, text="显示空对象")
-        self.checkbutton_show_empty_objects = ttkbootstrap.Checkbutton(
-            self.frame_show_empty_objects,
-            variable=self.value_show_empty_objects,
-            bootstyle="round-toggle",
-            takefocus=False,
-            command=self.bin_set_show_empty_objects
-        )
-
-        self.frame_show_empty_objects.pack(side="top", fill="x", padx=10, pady=(0, 10))
-        self.label_show_empty_objects.pack(side="left", padx=(0, 5))
-        self.checkbutton_show_empty_objects.pack(side="right")
-
-        self.value_object_multi_class = ttkbootstrap.BooleanVar(value=core.env.configuration.pro_object_multi_class is not False)
-
-        self.frame_object_multi_class = ttkbootstrap.Frame(self.labelframe_global)
-        self.label_object_multi_class = ttkbootstrap.Label(self.frame_object_multi_class, text="对象可属于多个分类")
-        self.checkbutton_object_multi_class = ttkbootstrap.Checkbutton(
-            self.frame_object_multi_class,
-            variable=self.value_object_multi_class,
-            bootstyle="round-toggle",
-            takefocus=False,
-            command=self.bin_set_object_multi_class
-        )
-
-        self.frame_object_multi_class.pack(side="top", fill="x", padx=10, pady=(0, 10))
-        self.label_object_multi_class.pack(side="left", padx=(0, 5))
-        self.checkbutton_object_multi_class.pack(side="right")
-
         self.value_close_to_tray = ttkbootstrap.BooleanVar(value=bool(core.env.configuration.close_to_tray))
 
         self.frame_close_to_tray = ttkbootstrap.Frame(self.labelframe_global)
@@ -134,12 +102,13 @@ class D3dxManage(object):
         self.label_close_to_tray.pack(side="left", padx=(0, 5))
         self.checkbutton_close_to_tray.pack(side="right")
 
-
         self.labelframe_xxmi = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="XXMI Launcher")
         self.labelframe_gamepath = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="游戏路径")
+        self.labelframe_mods = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="Mods 管理")
 
         self.labelframe_xxmi.pack(side="top", fill="x", padx=10, pady=10)
         self.labelframe_gamepath.pack(side="top", fill="x", padx=10, pady=(0, 10))
+        self.labelframe_mods.pack(side="top", fill="x", padx=10, pady=(0, 10))
 
         self.entry_xxmi = ttkbootstrap.Entry(self.labelframe_xxmi, state="readonly")
         self.entry_xxmi.pack(side="top", fill="x", expand=True, padx=10, pady=10)
@@ -171,6 +140,54 @@ class D3dxManage(object):
         self.button_gamestart.pack(side="left", padx=(0, 10), pady=(0, 10))
         self.button_open_game.pack(side="left", padx=(0, 10), pady=(0, 10))
 
+        self.value_show_empty_objects = ttkbootstrap.BooleanVar(value=False)
+
+        self.frame_show_empty_objects = ttkbootstrap.Frame(self.labelframe_mods)
+        self.label_show_empty_objects = ttkbootstrap.Label(self.frame_show_empty_objects, text="显示空对象")
+        self.checkbutton_show_empty_objects = ttkbootstrap.Checkbutton(
+            self.frame_show_empty_objects,
+            variable=self.value_show_empty_objects,
+            bootstyle="round-toggle",
+            takefocus=False,
+            command=self.bin_set_show_empty_objects
+        )
+
+        self.frame_show_empty_objects.pack(side="top", fill="x", padx=10, pady=10)
+        self.label_show_empty_objects.pack(side="left", padx=(0, 5))
+        self.checkbutton_show_empty_objects.pack(side="right")
+
+        self.value_object_multi_class = ttkbootstrap.BooleanVar(value=True)
+
+        self.frame_object_multi_class = ttkbootstrap.Frame(self.labelframe_mods)
+        self.label_object_multi_class = ttkbootstrap.Label(self.frame_object_multi_class, text="对象可属于多个分类")
+        self.checkbutton_object_multi_class = ttkbootstrap.Checkbutton(
+            self.frame_object_multi_class,
+            variable=self.value_object_multi_class,
+            bootstyle="round-toggle",
+            takefocus=False,
+            command=self.bin_set_object_multi_class
+        )
+
+        self.frame_object_multi_class.pack(side="top", fill="x", padx=10, pady=(0, 10))
+        self.label_object_multi_class.pack(side="left", padx=(0, 5))
+        self.checkbutton_object_multi_class.pack(side="right")
+
+        self.value_unload_delete_cache = ttkbootstrap.BooleanVar(value=False)
+
+        self.frame_unload_delete_cache = ttkbootstrap.Frame(self.labelframe_mods)
+        self.label_unload_delete_cache = ttkbootstrap.Label(self.frame_unload_delete_cache, text="卸载 Mod 时删除缓存")
+        self.checkbutton_unload_delete_cache = ttkbootstrap.Checkbutton(
+            self.frame_unload_delete_cache,
+            variable=self.value_unload_delete_cache,
+            bootstyle="round-toggle",
+            takefocus=False,
+            command=self.bin_set_unload_delete_cache
+        )
+
+        self.frame_unload_delete_cache.pack(side="top", fill="x", padx=10, pady=(0, 10))
+        self.label_unload_delete_cache.pack(side="left", padx=(0, 5))
+        self.checkbutton_unload_delete_cache.pack(side="right")
+
         self.combobox_theme.bind("<FocusIn>", lambda *_: self.combobox_theme.selection_clear())
         self.combobox_importer.bind("<FocusIn>", lambda *_: self.combobox_importer.selection_clear())
         self.combobox_log_level.bind("<FocusIn>", lambda *_: self.combobox_log_level.selection_clear())
@@ -186,8 +203,6 @@ class D3dxManage(object):
 
     def initial(self):
         # 配置修正在界面创建之后执行, 这里重新同步一次
-        self.value_show_empty_objects.set(bool(core.env.configuration.show_empty_objects))
-        self.value_object_multi_class.set(core.env.configuration.pro_object_multi_class is not False)
         self.value_close_to_tray.set(bool(core.env.configuration.close_to_tray))
         self.sbin_update_thumbnail_approximate()
 
@@ -204,6 +219,8 @@ class D3dxManage(object):
         _alt_set(self.label_object_multi_class, T.ANNOTATION_OBJECT_MULTI_CLASS, 2)
         _alt_set(self.checkbutton_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
         _alt_set(self.label_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
+        _alt_set(self.checkbutton_unload_delete_cache, T.ANNOTATION_UNLOAD_DELETE_CACHE, 2)
+        _alt_set(self.label_unload_delete_cache, T.ANNOTATION_UNLOAD_DELETE_CACHE, 2)
 
         _alt_set(self.entry_xxmi, T.ANNOTATION_XXMI_ROOT, 2)
         _alt_set(self.button_choice_xxmi, T.ANNOTATION_XXMI_ROOT, 2)
@@ -239,9 +256,10 @@ class D3dxManage(object):
                 break
 
         self.sbin_update_thumbnail_approximate()
-        self.value_show_empty_objects.set(bool(core.env.configuration.show_empty_objects))
-        self.value_object_multi_class.set(core.env.configuration.pro_object_multi_class is not False)
+        self.value_show_empty_objects.set(core.module.mods_manage.show_empty_objects())
+        self.value_object_multi_class.set(core.module.mods_manage.allow_multi_class())
         self.value_close_to_tray.set(bool(core.env.configuration.close_to_tray))
+        self.value_unload_delete_cache.set(core.module.mods_manage.is_unload_delete_cache_enabled())
 
         _GamePath = core.userenv.configuration.GamePath
         if _GamePath is None: _GamePath = "< 未设置 >"
@@ -381,21 +399,43 @@ class D3dxManage(object):
 
 
     def bin_set_show_empty_objects(self, *_):
-        core.env.configuration.show_empty_objects = bool(self.value_show_empty_objects.get())
+        if not core.userenv.set_configuration_value("show_empty_objects", bool(self.value_show_empty_objects.get())):
+            self.value_show_empty_objects.set(core.module.mods_manage.show_empty_objects())
+            self.sbin_config_save_failed("显示空对象")
+            return
+
         core.construct.event.set_event(E.MODS_MANAGE_CACHE_REFRESHED)
 
 
     def bin_set_object_multi_class(self, *_):
-        core.env.configuration.pro_object_multi_class = bool(self.value_object_multi_class.get())
+        if not core.userenv.set_configuration_value("pro_object_multi_class", bool(self.value_object_multi_class.get())):
+            self.value_object_multi_class.set(core.module.mods_manage.allow_multi_class())
+            self.sbin_config_save_failed("对象可属于多个分类")
+            return
+
         # 分类归属规则变化, 需要重新读取分类参照并重建分类列表 (不会改写分类文件)
         if core.userenv.user_name is not Ellipsis:
             core.sync.addtask("刷新模组管理", core.module.mods_manage.refresh)
+
+
+    def sbin_config_save_failed(self, name: str):
+        try: core.window.messagebox.showerror(title=name, message="保存用户配置失败，设置未生效\n请检查配置文件是否被占用或没有写入权限")
+        except Exception: ...
 
 
     def bin_set_close_to_tray(self, *_):
         enabled = bool(self.value_close_to_tray.get())
         core.env.configuration.close_to_tray = enabled
         core.window.tray_apply(enabled)
+
+
+    def bin_set_unload_delete_cache(self, *_):
+        if core.module.mods_manage.set_unload_delete_cache_enabled(bool(self.value_unload_delete_cache.get())):
+            return
+
+        # 保存失败时恢复开关状态并提示
+        self.value_unload_delete_cache.set(core.module.mods_manage.is_unload_delete_cache_enabled())
+        self.sbin_config_save_failed("卸载删除缓存")
 
 
     def bin_selection_clear(self, *args, **kwds):

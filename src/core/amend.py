@@ -29,14 +29,6 @@ def env_config_amend():
     if isinstance(core.env.configuration.style_theme, str) and core.env.configuration.style_theme in theme_names:
         core.env.configuration.style_theme = ORIGINAL_STYLE_THEME
 
-    # 对象列表是否显示没有本地 Mod 的对象, 默认不显示
-    if not isinstance(core.env.configuration.show_empty_objects, bool):
-        core.env.configuration.show_empty_objects = False
-
-    # 是否允许一个对象同时属于多个分类, 默认开启 (与原版行为一致)
-    if not isinstance(core.env.configuration.pro_object_multi_class, bool):
-        core.env.configuration.pro_object_multi_class = True
-
     # 关闭窗口时是否隐藏到系统托盘, 默认关闭
     if not isinstance(core.env.configuration.close_to_tray, bool):
         core.env.configuration.close_to_tray = False
@@ -63,3 +55,21 @@ def env_config_amend():
     # 运行 fixtool 中 .py 修复脚本的 Python 解释器路径, 留空则自动查找 (py 启动器 / PATH 中的 python)
     if not isinstance(core.env.configuration.fixtool_python, str):
         core.env.configuration.fixtool_python = ""
+
+
+def userenv_config_amend(configuration=None):
+    """修正当前登录用户配置中的字段默认值, 在用户配置加载后调用"""
+    if configuration is None:
+        configuration = core.userenv.configuration
+
+    # 对象列表是否显示没有本地 Mod 的对象, 默认不显示
+    if not isinstance(configuration.show_empty_objects, bool):
+        configuration.show_empty_objects = False
+
+    # 是否允许一个对象同时属于多个分类, 默认开启 (与原版行为一致)
+    if not isinstance(configuration.pro_object_multi_class, bool):
+        configuration.pro_object_multi_class = True
+
+    # 卸载 Mod 时是否自动删除该用户的解压缓存, 默认关闭 (与保留缓存的原行为一致)
+    if not isinstance(configuration.pro_unload_delete_cache, bool):
+        configuration.pro_unload_delete_cache = False

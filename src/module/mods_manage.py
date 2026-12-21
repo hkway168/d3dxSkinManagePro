@@ -29,9 +29,38 @@ def _match_reference(object_: str, references: list[str]) -> bool:
     return object_ in references or _match_patterns(object_, references)
 
 
+def _user_setting_bool(name: str, default: bool) -> bool:
+    """读取当前用户配置中的布尔设置, 未登录或未设置时返回默认值"""
+    try:
+        value = getattr(core.userenv.configuration, name)
+        return value if isinstance(value, bool) else default
+
+    except Exception:
+        return default
+
+
 def allow_multi_class() -> bool:
-    """是否允许一个对象同时属于多个分类 (与原版行为一致, 默认开启)"""
-    return core.env.configuration.pro_object_multi_class is not False
+    """当前用户是否允许一个对象同时属于多个分类 (与原版行为一致, 默认开启)"""
+    return _user_setting_bool("pro_object_multi_class", True)
+
+
+def show_empty_objects() -> bool:
+    """当前用户的对象列表是否显示没有本地 Mod 的对象 (默认关闭)"""
+    return _user_setting_bool("show_empty_objects", False)
+
+
+def is_unload_delete_cache_enabled() -> bool:
+    """当前用户卸载 Mod 时是否自动删除解压缓存 (保存在当前用户的配置中, 默认关闭)"""
+    try:
+        return core.userenv.configuration.pro_unload_delete_cache is True
+
+    except Exception:
+        return False
+
+
+def set_unload_delete_cache_enabled(enabled: bool) -> bool:
+    """设置当前用户的卸载删除缓存开关并立即写入用户配置文件, 写入失败时恢复原值并返回 False"""
+    return core.userenv.set_configuration_value("pro_unload_delete_cache", bool(enabled))
 
 
 class ModsManage (object):
@@ -70,6 +99,11 @@ class ModsManage (object):
 
         # 操作锁
         self.__call_lock = threading._RLock()
+
+        # 最近一次卸载自动删除缓存的结果: None 未删除, True 已删除, False 删除失败
+        self.__unload_cache_deleted: bool | None = None
+        # 最近一次批量卸载的缓存统计 (已删除, 删除失败)
+        self.__batch_cache_stats: tuple[int, int] = (0, 0)
 
 
     def clear(self):
@@ -163,6 +197,18 @@ class ModsManage (object):
 
     def allow_multi_class(self) -> bool:
         return allow_multi_class()
+
+
+    def show_empty_objects(self) -> bool:
+        return show_empty_objects()
+
+
+    def is_unload_delete_cache_enabled(self) -> bool:
+        return is_unload_delete_cache_enabled()
+
+
+    def set_unload_delete_cache_enabled(self, enabled: bool) -> bool:
+        return set_unload_delete_cache_enabled(enabled)
 
 
     def update_local_sha_list(self):
@@ -305,7 +351,7 @@ class ModsManage (object):
         result = [x for x in dict.fromkeys(self.__reference_classification.get(class_, [])) if not _is_pattern(x)]
         result += sorted(set(local) - set(result))
 
-        if not core.env.configuration.show_empty_objects:
+        if not show_empty_objects():
             result = [x for x in result if self.__local_object_sha_lst.get(x)]
 
         return result
@@ -463,9 +509,9 @@ class ModsManage (object):
                 else:
                     core.external.x7z(from_file, to_path)
 
-            # 卸载冲突对象的 SHA Mod
+            # 卸载同一对象已加载的旧 SHA Mod (切换 Mod, 保留旧缓存)
             # 由本方法统一发出 MOD_LOADED 事件, 无需 unload 重复通知
-            try: self.unload(object_, _notify=False)
+            try: self.unload(object_, _notify=False, _keep_cache=True)
             except Exception: ...
 
             # 更新缓存
@@ -475,8 +521,15 @@ class ModsManage (object):
         return None
 
 
-    def unload(self, object_: str, _notify: bool = True) -> None:
+    def unload(self, object_: str, _notify: bool = True, _keep_cache: bool = False) -> None:
+        """卸载 Mod (将工作目录中的 SHA 文件夹重命名为 disabled-SHA)
+
+        _keep_cache: 内部维护性卸载时跳过「卸载删除缓存环境」的自动删缓存
+        """
         core.log.debug(f"卸载 Mod {object_}", L.MODULE_MODS_MANAGE)
+        self.__unload_cache_deleted = None
+        delete_target: str | None = None
+
         with self.__call_lock:
             SHA = self.__table_loads.get(object_, None)
             if SHA is None: return None
@@ -487,8 +540,10 @@ class ModsManage (object):
                 old_path = os.path.join(core.userenv.directory.work_mods, SHA)
                 new_path = os.path.join(core.userenv.directory.work_mods, dsname)
                 os.rename(old_path, new_path)
-                # target = os.path.join(core.userenv.directory.work_mods, SHA)
-                # shutil.rmtree(target)
+
+                # 当前用户开启了卸载删除缓存时, 重命名成功后删除解压缓存
+                if not _keep_cache and is_unload_delete_cache_enabled():
+                    delete_target = new_path
 
             except FileNotFoundError:
                 ...
@@ -499,9 +554,36 @@ class ModsManage (object):
             finally:
                 del self.__table_loads[object_]
 
-        # 卸载只是重命名目录, 解压缓存依然保留
+        # 卸载只是重命名目录, 解压缓存默认保留; 删除放在锁外执行
+        if delete_target is not None:
+            self.__unload_cache_deleted = self.__delete_unloaded_cache(delete_target)
+
         if _notify: core.construct.event.set_event(E.MOD_UNLOADED)
         return None
+
+
+    def __delete_unloaded_cache(self, path: str) -> bool:
+        """删除已卸载 Mod 的缓存目录, 成功返回 True, 失败仅记录日志并保留目录"""
+        from window.interface.tools.cache_cleanup import remove_path, describe_error
+
+        try:
+            remove_path(path)
+            core.log.debug(f"已删除 Mod 缓存 {path}", L.MODULE_MODS_MANAGE)
+            return True
+
+        except Exception as e:
+            core.log.warning(f"删除 Mod 缓存失败 {path} {describe_error(e)}", L.MODULE_MODS_MANAGE)
+            return False
+
+
+    def get_unload_cache_deleted(self) -> bool | None:
+        """最近一次卸载是否自动删除了缓存: None 未触发, True 成功, False 失败"""
+        return self.__unload_cache_deleted
+
+
+    def get_last_unload_cache_stats(self) -> tuple[int, int]:
+        """最近一次批量卸载的缓存统计: (已删除数量, 删除失败数量)"""
+        return self.__batch_cache_stats
 
 
     def get_loaded_objects(self, class_: str | None = None) -> list[str]:
@@ -519,17 +601,22 @@ class ModsManage (object):
     def unload_objects(self, objects: list[str]) -> int:
         """批量卸载指定对象的 Mod, 只发出一次 MOD_UNLOADED 事件, 返回实际卸载的数量"""
         count = 0
+        deleted = 0
+        failed = 0
         with self.__call_lock:
             for object_ in list(objects):
                 if object_ not in self.__table_loads: continue
                 try:
                     self.unload(object_, _notify=False)
                     count += 1
+                    if self.__unload_cache_deleted is True: deleted += 1
+                    elif self.__unload_cache_deleted is False: failed += 1
 
                 except Exception as e:
                     core.log.error(f"卸载 \"{object_}\" 失败 {e.__class__} {e}", L.MODULE_MODS_MANAGE)
 
-        core.log.info(f"批量卸载 Mod {count} 个", L.MODULE_MODS_MANAGE)
+        self.__batch_cache_stats = (deleted, failed)
+        core.log.info(f"批量卸载 Mod {count} 个, 删除缓存 {deleted} 个, 删除失败 {failed} 个", L.MODULE_MODS_MANAGE)
         if count: core.construct.event.set_event(E.MOD_UNLOADED)
         return count
 

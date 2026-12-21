@@ -68,7 +68,8 @@ ANNOTATION_SHOW_EMPTY_OBJECTS = """显示空对象
 开启后，本地没有任何 Mod 的对象也会出现在对象列表中
 关闭时分类后的数量也只统计有 Mod 的对象
 
-默认关闭，该项设置立即生效"""
+仅对当前用户生效，保存在当前用户的配置（home\\<用户名>\\configuration）中
+修改后立即保存，默认关闭"""
 
 ANNOTATION_OBJECT_MULTI_CLASS = """对象可属于多个分类
 开启：同一对象可同时出现在多个分类中（与原版 d3dxSkinManage 一致）
@@ -76,7 +77,8 @@ ANNOTATION_OBJECT_MULTI_CLASS = """对象可属于多个分类
       添加已在其他分类中的对象时会询问是否移动
 
 切换不会修改分类文件，只有在关闭状态下编辑分类时才会按单分类规则保存
-默认开启，该项设置立即生效"""
+仅对当前用户生效，保存在当前用户的配置（home\\<用户名>\\configuration）中
+修改后立即保存，默认开启"""
 
 ANNOTATION_CLOSE_TO_TRAY = """关闭窗口时隐藏到系统托盘
 开启后在系统托盘常驻程序图标，点击关闭按钮不退出程序，
@@ -84,6 +86,14 @@ ANNOTATION_CLOSE_TO_TRAY = """关闭窗口时隐藏到系统托盘
 单击托盘图标可恢复主窗口，右键托盘图标可显示主窗口或退出程序
 
 默认关闭，该项设置立即生效"""
+
+ANNOTATION_UNLOAD_DELETE_CACHE = """卸载 Mod 时删除缓存
+开启后，在当前用户环境下主动卸载 Mod 时，会同时删除 work\\Mods 中对应的解压缓存
+（例如双击「卸载该对象」、卸载本分类 Mods、卸载全部 Mods）
+再次启用时需重新解压；切换 Mod、删除缓存等内部操作不会自动删除缓存
+
+仅对当前用户生效，保存在当前用户的配置（home\\<用户名>\\configuration）中
+修改后立即保存，默认关闭"""
 
 ANNOTATION_XXMI_ROOT = """XXMI Launcher 所在目录
 3DMigoto 本体由 XXMI Launcher 负责下载与更新

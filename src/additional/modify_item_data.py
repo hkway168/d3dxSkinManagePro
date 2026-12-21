@@ -222,7 +222,8 @@ class ModifyItemData (object):
         }
 
         if self.old_object != self.new_object:
-            core.module.mods_manage.unload(self.old_object)
+            # 修改对象归属时的卸载, 保留缓存供新对象继续使用
+            core.module.mods_manage.unload(self.old_object, _keep_cache=True)
 
         core.module.mods_index.item_data_update(self.SHA, newdata)
         self.bin_cancel()
@@ -310,7 +311,7 @@ def delete_cache(SHA: str):
     try:
         if loaded:
             object_ = core.module.mods_index.get_item(SHA)['object']
-            core.module.mods_manage.unload(object_, _notify=False)
+            core.module.mods_manage.unload(object_, _notify=False, _keep_cache=True)
 
         for name in (SHA, f'{K.DISABLED}-{SHA}'):
             path = os.path.join(core.userenv.directory.work_mods, name)
@@ -333,7 +334,7 @@ def remove_mod_files(SHA: str, object_: str) -> str | None:
 
     mods_manage = core.module.mods_manage
     if mods_manage.get_load_object_sha(object_) == SHA:
-        mods_manage.unload(object_, _notify=False)
+        mods_manage.unload(object_, _notify=False, _keep_cache=True)
 
     work_mods = core.userenv.directory.work_mods
     targets = [os.path.join(work_mods, name) for name in (SHA, f'{K.DISABLED}-{SHA}')]
@@ -491,9 +492,9 @@ def _migrate_sha(old_SHA: str, new_SHA: str, object_: str, packed_file: str, was
     rollback = []
 
     try:
-        # 1. 卸载 (缓存目录变为 disabled-旧SHA)
+        # 1. 卸载 (缓存目录变为 disabled-旧SHA), 迁移过程自行处理缓存
         if was_loaded:
-            core.module.mods_manage.unload(object_, _notify=False)
+            core.module.mods_manage.unload(object_, _notify=False, _keep_cache=True)
 
         # unload 会吞掉重命名异常, 此处确保缓存处于禁用状态, 失败即说明被占用
         if not os.path.isdir(old_disabled):

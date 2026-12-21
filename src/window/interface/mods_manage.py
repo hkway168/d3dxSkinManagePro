@@ -480,6 +480,9 @@ class ModsManage(object):
             if not object_: return None
             self.treeview_objects.item(object_, value=())
             core.module.mods_manage.unload(object_)
+            if core.module.mods_manage.get_unload_cache_deleted() is False:
+                try: core.window.status.set_status("Mod 已卸载, 但缓存删除失败（可能被游戏占用）", 2)
+                except Exception: ...
 
         else:
             from additional import choices_sort

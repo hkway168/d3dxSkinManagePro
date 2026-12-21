@@ -18,6 +18,9 @@ user_name: str = ...
 class configuration(libs.econfiguration.Configuration):
     GamePath: str
     XXMIImporter: str # XXMI Launcher 使用的模组导入器 (GIMI / SRMI / ZZMI ...)
+    show_empty_objects: bool # 对象列表是否显示没有本地 Mod 的对象 (默认关闭)
+    pro_object_multi_class: bool # 是否允许一个对象同时属于多个分类 (与原版一致, 默认开启)
+    pro_unload_delete_cache: bool # 卸载 Mod 时是否自动删除该用户的解压缓存 (默认关闭)
 
 
 class __directory (Directory):
@@ -68,6 +71,27 @@ def login(__username: str):
 
     try: configuration = libs.econfiguration.Configuration(file.configuration)
     except Exception: configuration = libs.econfiguration.Configuration()
+
+    try: core.amend.userenv_config_amend()
+    except Exception as e: core.log.error(f"用户配置数据修正错误 {e.__class__.__name__}: {e}", L.CORE_USERENV)
+
+
+def set_configuration_value(name: str, value) -> bool:
+    """修改当前用户配置中的一项并立即写入配置文件, 未登录或写入失败时恢复原值并返回 False"""
+    if user_name is Ellipsis:
+        return False
+
+    old = configuration[name]
+    try:
+        configuration[name] = value
+        configuration._con_asve_as_json(file.configuration)
+        return True
+
+    except Exception as e:
+        try: configuration[name] = old
+        except Exception: ...
+        core.log.error(f"保存用户配置失败 {name} {e.__class__}: {e}", L.CORE_USERENV)
+        return False
 
 
 def logout():
