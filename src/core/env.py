@@ -12,9 +12,12 @@ from .structure import *
 
 PROJECT = "d3dxSkinManagePro"
 
-VERSION = "1.3.1"
+VERSION = "1.3.2"
 
 CODE_NAME = "kamisa"
+
+# 检查更新使用的 GitHub 仓库 (owner/name)
+UPDATE_REPOSITORY = "hkway168/d3dxSkinManagePro"
 
 
 class __base (Directory):
@@ -78,6 +81,7 @@ __all__ = [
     "PROJECT",
     "VERSION",
     "CODE_NAME",
+    "UPDATE_REPOSITORY",
     "base",
     "directory",
     "file",
