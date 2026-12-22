@@ -87,6 +87,18 @@ ANNOTATION_CLOSE_TO_TRAY = """关闭窗口时隐藏到系统托盘
 
 默认关闭，该项设置立即生效"""
 
+ANNOTATION_CHECK_UPDATE = """检查更新
+从 GitHub Releases 查询是否有新的正式版本
+发现新版本时显示更新说明, 可前往下载页面手动下载
+
+仅在点击时联网, 不会自动检查, 也不会自动下载或安装
+无法访问 GitHub 时可开启系统代理后重试"""
+
+ANNOTATION_OPEN_RELEASES = """在浏览器中打开 GitHub Releases 发布页
+可查看所有版本的更新说明并下载
+
+仅打开网页, 不受检查更新的请求频率限制"""
+
 ANNOTATION_UNLOAD_DELETE_CACHE = """卸载 Mod 时删除缓存
 开启后，在当前用户环境下主动卸载 Mod 或双击切换该对象的 Mod 版本时，
 会同时删除 work\\Mods 中对应旧版本 Mod 的解压缓存

@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 
 import os
+import webbrowser
 import tkinter.filedialog
 
 import win32api
@@ -101,6 +102,19 @@ class D3dxManage(object):
         self.frame_close_to_tray.pack(side="top", fill="x", padx=10, pady=(0, 10))
         self.label_close_to_tray.pack(side="left", padx=(0, 5))
         self.checkbutton_close_to_tray.pack(side="right")
+
+        self.checking_update = False
+
+        self.frame_check_update = ttkbootstrap.Frame(self.labelframe_global)
+        self.label_check_update = ttkbootstrap.Label(self.frame_check_update, text=f"当前版本 v{core.env.VERSION}")
+        self.button_check_update = ttkbootstrap.Button(self.frame_check_update, text="检查更新", width=9, cursor="hand2", command=self.bin_check_update)
+        self.button_releases = ttkbootstrap.Button(self.frame_check_update, text="发布页", width=7, cursor="hand2", command=self.bin_open_releases)
+        self.sbin_update_check_update_style()
+
+        self.frame_check_update.pack(side="top", fill="x", padx=10, pady=(0, 10))
+        self.label_check_update.pack(side="left", padx=(0, 5))
+        self.button_check_update.pack(side="right")
+        self.button_releases.pack(side="right", padx=(0, 5))
 
         self.labelframe_xxmi = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="XXMI Launcher")
         self.labelframe_gamepath = ttkbootstrap.LabelFrame(self.labelframe_userenv, text="游戏路径")
@@ -219,6 +233,8 @@ class D3dxManage(object):
         _alt_set(self.label_object_multi_class, T.ANNOTATION_OBJECT_MULTI_CLASS, 2)
         _alt_set(self.checkbutton_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
         _alt_set(self.label_close_to_tray, T.ANNOTATION_CLOSE_TO_TRAY, 2)
+        _alt_set(self.button_check_update, T.ANNOTATION_CHECK_UPDATE, 2)
+        _alt_set(self.button_releases, T.ANNOTATION_OPEN_RELEASES, 2)
         _alt_set(self.checkbutton_unload_delete_cache, T.ANNOTATION_UNLOAD_DELETE_CACHE, 2)
         _alt_set(self.label_unload_delete_cache, T.ANNOTATION_UNLOAD_DELETE_CACHE, 2)
 
@@ -256,6 +272,7 @@ class D3dxManage(object):
                 break
 
         self.sbin_update_thumbnail_approximate()
+        self.sbin_update_check_update_style()
         self.value_show_empty_objects.set(core.module.mods_manage.show_empty_objects())
         self.value_object_multi_class.set(core.module.mods_manage.allow_multi_class())
         self.value_close_to_tray.set(bool(core.env.configuration.close_to_tray))
@@ -275,6 +292,15 @@ class D3dxManage(object):
     def sbin_update_game_path(self, text):
         self.entry_gamepath.delete(0, "end")
         self.entry_gamepath.insert(0, text)
+
+
+    def sbin_update_check_update_style(self):
+        """检查更新 / 发布页按钮: 暗色主题用白色描边, 亮色主题用深色描边, 保证在两种底色上都清晰"""
+        try: mode = core.window.style.theme.mode
+        except Exception: mode = "dark"
+        bootstyle = "dark-outline" if mode == "light" else "light-outline"
+        self.button_check_update.config(bootstyle=bootstyle)
+        self.button_releases.config(bootstyle=bootstyle)
 
 
     def sbin_update_thumbnail_approximate(self):
@@ -363,6 +389,7 @@ class D3dxManage(object):
         core.window.style.theme_use(value)
         core.env.configuration.pro_style_theme = value
         core.window.apply_style()
+        self.sbin_update_check_update_style()
 
         # 主题色变化后需要重新应用选择列表的状态配色
         try: core.window.interface.mods_manage.apply_choices_tag_style()
@@ -427,6 +454,61 @@ class D3dxManage(object):
         enabled = bool(self.value_close_to_tray.get())
         core.env.configuration.close_to_tray = enabled
         core.window.tray_apply(enabled)
+
+
+    def bin_check_update(self, *_):
+        """手动检查更新: 网络请求在后台线程执行, 结果回到主线程展示"""
+        if self.checking_update: return
+        self.checking_update = True
+        self.button_check_update.config(text="检查中...", state="disabled")
+        core.log.info("检查更新...", L.MODULE_UPDATER)
+        core.construct.taskpool.newtask(self.sbin_check_update_worker, answer=False)
+
+
+    def sbin_check_update_worker(self):
+        try:
+            result = module.updater.fetch_latest()
+
+        except module.updater.UpdateError as e:
+            result = e
+
+        except Exception as e:
+            core.log.error(f"检查更新异常 {e.__class__.__name__}: {e}", L.MODULE_UPDATER)
+            result = module.updater.UpdateError(f"{e.__class__.__name__}: {e}")
+
+        core.window.mainwindow.after(0, self.sbin_check_update_done, result)
+
+
+    def sbin_check_update_done(self, result):
+        self.checking_update = False
+        self.button_check_update.config(text="检查更新", state="normal")
+        current = core.env.VERSION
+
+        if isinstance(result, Exception):
+            if core.window.messagebox.askyesno(title="检查更新", message=f"检查更新失败\n\n{result}\n\n是否前往发布页手动查看？", icon="warning"):
+                self.bin_open_releases()
+            return
+
+        if not module.updater.is_newer(result.version, current):
+            core.log.info(f"当前已是最新版本 v{current} (最新发布 {result.tag})", L.MODULE_UPDATER)
+            core.window.messagebox.showinfo(title="检查更新", message=f"当前已是最新版本 v{current}")
+            return
+
+        core.log.info(f"发现新版本 {result.tag} (当前 v{current})", L.MODULE_UPDATER)
+        from window.update_dialog import UpdateDialog
+        UpdateDialog(result, current)
+
+
+    def bin_open_releases(self, *_):
+        """在浏览器中打开 GitHub Releases 发布页 (仅打开网页, 不调用接口)"""
+        url = module.updater.releases_page_url()
+        try:
+            webbrowser.open(url)
+            core.log.info(f"打开发布页 {url}", L.MODULE_UPDATER)
+
+        except Exception as e:
+            core.log.error(f"打开发布页失败 {e.__class__.__name__}: {e}", L.MODULE_UPDATER)
+            core.window.messagebox.showerror(title="打开失败", message=f"无法打开浏览器，请手动访问：\n{url}")
 
 
     def bin_set_unload_delete_cache(self, *_):
