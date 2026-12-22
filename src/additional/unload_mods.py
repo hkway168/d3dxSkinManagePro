@@ -26,16 +26,6 @@ def _status(message: str):
     except Exception: ...
 
 
-def _cache_status_text() -> str:
-    try: deleted, failed = core.module.mods_manage.get_last_unload_cache_stats()
-    except Exception: return ""
-    if not deleted and not failed: return ""
-
-    text = f", 删除 {deleted} 个缓存"
-    if failed: text += f", {failed} 个缓存删除失败（可能被游戏占用）"
-    return text
-
-
 def unload_class(class_: str | None):
     if not class_: return
 
@@ -48,7 +38,7 @@ def unload_class(class_: str | None):
         return
 
     done = core.module.mods_manage.unload_class(class_)
-    _status(f"已卸载分类 \"{class_}\" 下的 {done} 个 Mod{_cache_status_text()}, 请在游戏中按 F10 重新加载")
+    _status(f"已卸载分类 \"{class_}\" 下的 {done} 个 Mod, 请在游戏中按 F10 重新加载")
 
 
 def unload_all():
@@ -61,7 +51,7 @@ def unload_all():
         return
 
     done = core.module.mods_manage.unload_all()
-    _status(f"已卸载全部 {done} 个 Mod{_cache_status_text()}, 请在游戏中按 F10 重新加载")
+    _status(f"已卸载全部 {done} 个 Mod, 请在游戏中按 F10 重新加载")
 
 
 def add_to_menu(menu, class_: str | None, separator: bool = True, with_class: bool = True):

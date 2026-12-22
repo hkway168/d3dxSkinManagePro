@@ -488,8 +488,11 @@ class ModsManage(object):
             from additional import choices_sort
             name = name.removeprefix(choices_sort.PIN_MARK)
             self.treeview_objects.item(self.treeview_objects.focus(), value=(name, ))
-            core.module.mods_manage.load(SHA)
+            core.module.mods_manage.load(SHA, delete_old_cache=True)
             choices_sort.record_recent(SHA)
+            if core.module.mods_manage.get_switch_cache_deleted() is False:
+                try: core.window.status.set_status("Mod 已切换, 但旧缓存删除失败（可能被游戏占用）", 2)
+                except Exception: ...
 
 
     def bin_refresh(self, *args):
