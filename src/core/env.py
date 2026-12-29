@@ -12,7 +12,7 @@ from .structure import *
 
 PROJECT = "d3dxSkinManagePro"
 
-VERSION = "1.3.2"
+VERSION = "1.3.3"
 
 CODE_NAME = "kamisa"
 
