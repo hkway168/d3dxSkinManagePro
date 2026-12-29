@@ -126,6 +126,14 @@ ANNOTATION_XXMI_STATUS = """当前 XXMI Launcher 的对接状态
 已就绪表示导入器目录已指向当前用户的 work 目录
 且 work 目录中已存在 XXMI 部署的 3DMigoto 文件"""
 
+ANNOTATION_XXMI_DOWNLOAD = """在浏览器中打开 XXMI Launcher 的 GitHub 下载页面
+尚未安装 XXMI Launcher 时可在此下载
+下载 .zip 便携版解压后, 再点击「选择 XXMI 目录」"""
+
+ANNOTATION_GAME_GIML_HINT = """原神用户如果启动游戏后遇到报错或断线
+可以使用「工具」中的「GIML 原神启动引导」
+点击此提示可直接打开"""
+
 ANNOTATION_XXMI_LAUNCH = """启动 XXMI Launcher 图形界面
 首次使用或需要更新 3DMigoto 时, 在其中点击安装/更新
 注意: XXMI Launcher 退出时会回写配置

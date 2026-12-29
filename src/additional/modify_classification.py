@@ -406,7 +406,14 @@ class AddClassification (_Dialog):
 
         _write_classification_file(classname, '')
         self.bin_cancel()
+        select_added_classification(classname)
         _refresh_in_background()
+
+
+def select_added_classification(classname: str) -> None:
+    """请求主界面选中刚添加成功的分类 (主界面列表刷新后生效)"""
+    try: core.window.interface.mods_manage.sbin_select_classification(classname)
+    except Exception as e: core.log.error(f"选中新添加的分类失败 {e.__class__}: {e}", L.WINDOS_MODS_MANAGE)
 
 
 class ManageClassification (_ManageList):
@@ -526,7 +533,14 @@ class AddObject (_Dialog):
         core.module.mods_manage.set_reference_object_list(self.classname, _reference_objects(self.classname) + [object_])
 
         self.bin_cancel()
+        select_added_object(object_)
         _refresh_in_background()
+
+
+def select_added_object(object_: str) -> None:
+    """在主界面当前分类下选中刚添加成功的对象"""
+    try: core.window.interface.mods_manage.sbin_select_object(object_)
+    except Exception as e: core.log.error(f"选中新添加的对象失败 {e.__class__}: {e}", L.WINDOS_MODS_MANAGE)
 
 
 class ManageObjects (_ManageList):

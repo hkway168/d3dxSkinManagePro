@@ -465,15 +465,27 @@ class ModsManage (object):
 
     def refresh(self):
         core.log.info("刷新 Mods 管理索引缓存...", L.MODULE_MODS_MANAGE)
-        self.clear()
 
+        # 先在新实例中完整构建缓存, 构建完成后再一次性替换:
+        # 读取方 (主界面刷新, 不加锁) 只会看到刷新前或刷新后的完整缓存,
+        # 不会看到清空后的空缓存而误删列表节点、丢失选中项; 构建失败时保留原缓存.
+        # 持有操作锁仅用于与加载 / 卸载 / 修改分类参照等写操作互斥
         with self.__call_lock:
-            self.update_reference_classification()
-            self.update_local_sha_list()
-            self.update_local_object_list()
-            self.update_local_object_sha_list()
-            self.update_local_classification()
-            self.update_loaded_mods()
+            fresh = type(self)()
+            fresh.update_reference_classification()
+            fresh.update_local_sha_list()
+            fresh.update_local_object_list()
+            fresh.update_local_object_sha_list()
+            fresh.update_local_classification()
+            fresh.update_loaded_mods()
+
+            self.__reference_classification = fresh.__reference_classification
+            self.__table_loads = fresh.__table_loads
+            self.__local_sha_lst = fresh.__local_sha_lst
+            self.__local_object_lst = fresh.__local_object_lst
+            self.__local_object_sha_lst = fresh.__local_object_sha_lst
+            self.__classification = fresh.__classification
+            self.__classification_lst = fresh.__classification_lst
 
         core.construct.event.set_event(E.MODS_MANAGE_CACHE_REFRESHED)
 

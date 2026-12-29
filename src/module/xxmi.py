@@ -17,6 +17,8 @@ import core
 LAUNCHER_EXE_NAME = "XXMI Launcher.exe"
 CONFIG_FILE_NAME = "XXMI Launcher Config.json"
 
+RELEASES_URL = "https://github.com/SpectrumQT/XXMI-Launcher/releases/latest"
+
 # 导入器 -> 显示名称
 IMPORTERS = {
     "GIMI": "原神",
@@ -219,3 +221,12 @@ def launch(importer: str | None = None, nogui: bool = False) -> None:
     if importer: args += ["--xxmi", importer]
 
     win32api.ShellExecute(None, "open", exe, " ".join(args) or None, os.path.dirname(exe), 1)
+
+
+def open_releases() -> None:
+    """在浏览器中打开 XXMI Launcher 的 Releases 下载页面"""
+    try:
+        win32api.ShellExecute(None, "open", RELEASES_URL, None, None, 1)
+
+    except Exception as e:
+        raise XXMIError(f"无法打开浏览器, 请手动访问:\n{RELEASES_URL}\n\n{e.__class__.__name__}: {e}")

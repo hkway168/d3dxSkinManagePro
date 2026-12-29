@@ -19,6 +19,9 @@ TAG_CACHED = "--state-cached--"
 COLOR_STATE_DARK = {TAG_LOADED: "#4ade80", TAG_CACHED: "#fbbf24"}
 COLOR_STATE_LIGHT = {TAG_LOADED: "#15803d", TAG_CACHED: "#a16207"}
 
+# 滚动条滑块的边距 (96 DPI 像素)
+SCROLLBAR_PADX = (2, 5)
+
 
 class ModsManage(object):
     def install(self, *args, **kwds):
@@ -28,6 +31,7 @@ class ModsManage(object):
         self.FC_WIDTH = S(200)
         self._preview_resize_job = None
         self._pending_select_sha = None
+        self._pending_select_class = None
         self._applying_select = False
 
         self.value_entry_search = ttkbootstrap.StringVar()
@@ -65,15 +69,23 @@ class ModsManage(object):
         self.scrollbar_objects = ttkbootstrap.Scrollbar(self.frame_objects, command=self.treeview_objects.yview)
         self.scrollbar_choices = ttkbootstrap.Scrollbar(self.frame_choice, command=self.treeview_choices.yview)
 
+        self._scrollbars = (
+            (self.treeview_classification, self.scrollbar_classification),
+            (self.treeview_objects, self.scrollbar_objects),
+            (self.treeview_choices, self.scrollbar_choices),
+        )
+        self._scrollbar_visible = {}
+
         self.entry_search = ttkbootstrap.Entry(self.frame_choice, textvariable=self.value_entry_search)
 
         # self.label_explain = ttkbootstrap.Label(self.master, anchor="center", text="无附加描述")
         self.label_SHA = ttkbootstrap.Label(self.frame_preview, anchor="center", text="SHA")
         self.label_preview = ttkbootstrap.Label(self.frame_preview, anchor="center", text="无预览图", cursor="plus")
 
-        self.treeview_classification.config(yscrollcommand=self.scrollbar_classification.set)
-        self.treeview_objects.config(yscrollcommand=self.scrollbar_objects.set)
-        self.treeview_choices.config(yscrollcommand=self.scrollbar_choices.set)
+        for tree, scrollbar in self._scrollbars:
+            tree.configure(yscrollcommand=self._make_yscrollcommand(scrollbar))
+            # 视口尺寸变化不会触发 yscrollcommand, 需单独重新判断是否需要滚动条
+            tree.bind("<Configure>", lambda *_, t=tree: self._sync_scrollbar(t), add="+")
 
         self.treeview_classification.column("#0", width=S(200), minwidth=S(60), stretch=True, anchor="w")
         self.treeview_choices.column("#0", width=S(300), minwidth=S(60), stretch=True, anchor="w")
@@ -85,12 +97,10 @@ class ModsManage(object):
             self.treeview_objects.heading(tree, text=text)
 
 
-        self.scrollbar_classification.pack(side="right", fill="y", padx=(S(2), S(5)))
+        # 滚动条由 _sync_scrollbar 按需显示, 不在这里固定 pack
         self.treeview_classification.pack(side="left", fill="both", expand=True)
-        self.scrollbar_objects.pack(side="right", fill="y", padx=(S(2), S(5)))
         self.treeview_objects.pack(side="left", fill="both", expand=True)
         self.entry_search.pack(side="bottom", fill="x", padx=(0, S(5)), pady=(S(5), 0))
-        self.scrollbar_choices.pack(side="right", fill="y", padx=(S(2), S(5)))
         self.treeview_choices.pack(side="left", fill="both", expand=True)
         self.label_SHA.pack(side="bottom", fill="x", padx=(S(5), 0), pady=(S(10), S(5)))
         self.label_preview.pack(side="top", fill="both", padx=(S(5), 0), expand=1)
@@ -117,6 +127,45 @@ class ModsManage(object):
 
         # self.label_explain.bind("<Double-Button-3>",  lambda *_: self.refresh_classification())
         # self.label_explain.bind("<Button-1>",  lambda *_: core.module.mods_manage.refresh())
+
+
+    def _make_yscrollcommand(self, scrollbar):
+        def yscrollcommand(first, last):
+            scrollbar.set(first, last)
+            try: self._sync_scrollbar(scrollbar)
+            except Exception: ...
+        return yscrollcommand
+
+
+    def _sync_scrollbar(self, target):
+        """内容不足一屏时隐藏滚动条, 需要滚动时才显示
+
+        target 可以是 Treeview 或它对应的 Scrollbar
+        """
+        tree, scrollbar = target, None
+        for t, s in self._scrollbars:
+            if target is t or target is s:
+                tree, scrollbar = t, s
+                break
+        if scrollbar is None: return
+
+        try:
+            if not tree.winfo_exists() or not scrollbar.winfo_exists(): return
+            # 滑块占满整条轨道 (且存在内容) 时不需要滚动条;
+            # 不能用 first == 0.0 and last == 1.0 判断: 视口比内容还矮时 Tk 会返回 (0.0, 0.0), 此时仍需要滚动
+            first, last = tree.yview()
+            # 有内容且滑块未占满整条轨道 -> 需要滚动条; 空列表直接隐藏
+            visible = bool(tree.get_children() and (last - first) < 1.0)
+        except Exception:
+            return
+
+        if self._scrollbar_visible.get(scrollbar, False) == visible: return
+        self._scrollbar_visible[scrollbar] = visible
+
+        if visible:
+            scrollbar.pack(side="right", fill="y", padx=(dpi.scale(SCROLLBAR_PADX[0]), dpi.scale(SCROLLBAR_PADX[1])), before=tree)
+        else:
+            scrollbar.pack_forget()
 
 
     def _on_body_configure(self, event):
@@ -342,6 +391,7 @@ class ModsManage(object):
                     image=core.window.treeview_thumbnail.get(class_)
                 )
 
+        self._apply_pending_select_class()
         self._apply_pending_select()
 
 
@@ -522,6 +572,51 @@ class ModsManage(object):
         tree.selection_set(iid)
         tree.focus(iid)
         tree.see(iid)
+
+
+    def sbin_select_classification(self, classname: str) -> None:
+        """请求在主界面选中指定分类
+
+        分类列表尚未刷新到包含该分类时先记录请求, 待刷新完成后选中
+        """
+        if not classname: return
+        self._pending_select_class = classname
+        self._apply_pending_select_class()
+
+
+    def _apply_pending_select_class(self) -> None:
+        """执行待选中的分类请求, 并刷新该分类下的对象列表"""
+        if self._applying_select: return
+
+        classname = self._pending_select_class
+        if not classname: return
+
+        if not self.treeview_classification.exists(classname): return
+
+        self._applying_select = True
+        try:
+            self._select_tree_item(self.treeview_classification, classname)
+            self._pending_select_class = None
+            self.update_objects_list()
+
+        finally:
+            self._applying_select = False
+
+
+    def sbin_select_object(self, object_: str) -> None:
+        """在当前选中的分类下选中指定对象 (添加对象后调用)
+
+        添加对象只能在已选中的分类上进行, 且调用前分类参照缓存已同步更新,
+        因此刷新一次对象列表即可选中; 对象被过滤 (未开启 "显示没有 Mod 的对象"
+        且没有本地 Mod) 时不在列表中, 不做处理.
+        选中后由 <<TreeviewSelect>> 事件刷新选择列表与预览图
+        """
+        if not object_: return
+
+        self.update_objects_list()
+        if not self.treeview_objects.exists(object_): return
+
+        self._select_tree_item(self.treeview_objects, object_)
 
 
     def sbin_select_mod(self, SHA: str) -> None:

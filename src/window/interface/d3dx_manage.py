@@ -124,8 +124,14 @@ class D3dxManage(object):
         self.labelframe_gamepath.pack(side="top", fill="x", padx=10, pady=(0, 10))
         self.labelframe_mods.pack(side="top", fill="x", padx=10, pady=(0, 10))
 
-        self.entry_xxmi = ttkbootstrap.Entry(self.labelframe_xxmi, state="readonly")
-        self.entry_xxmi.pack(side="top", fill="x", expand=True, padx=10, pady=10)
+        # XXMI 目录输入框与下载按钮同一行: 输入框可收窄, 不会挤压下方导入器状态文字
+        self.frame_xxmi_root = ttkbootstrap.Frame(self.labelframe_xxmi)
+        self.entry_xxmi = ttkbootstrap.Entry(self.frame_xxmi_root, state="readonly")
+        self.button_download_xxmi = ttkbootstrap.Button(self.frame_xxmi_root, text="下载 XXMI", bootstyle="outline", width=10, cursor="hand2", command=self.bin_download_xxmi)
+
+        self.frame_xxmi_root.pack(side="top", fill="x", padx=10, pady=10)
+        self.button_download_xxmi.pack(side="right", padx=(10, 0))
+        self.entry_xxmi.pack(side="left", fill="x", expand=True)
 
         self.frame_importer = ttkbootstrap.Frame(self.labelframe_xxmi)
         self.label_importer = ttkbootstrap.Label(self.frame_importer, text="模组导入器")
@@ -153,6 +159,14 @@ class D3dxManage(object):
         self.button_filechoice.pack(side="left", padx=(10, 10), pady=(0, 10))
         self.button_gamestart.pack(side="left", padx=(0, 10), pady=(0, 10))
         self.button_open_game.pack(side="left", padx=(0, 10), pady=(0, 10))
+
+        # 原神用户的 GIML 提示, 由 sbin_update_giml_hint 按需显示在「启动游戏」按钮行下方
+        self.label_giml_hint = ttkbootstrap.Label(
+            self.labelframe_gamepath, bootstyle="info", cursor="hand2", anchor="w", justify="left",
+            text="提示：原神如遇报错或断线，可使用「工具」中的「GIML 原神启动引导」（点击打开）"
+        )
+        self.label_giml_hint.bind("<Button-1>", self.bin_open_giml)
+        self.giml_hint_visible = False
 
         self.value_show_empty_objects = ttkbootstrap.BooleanVar(value=False)
 
@@ -243,6 +257,8 @@ class D3dxManage(object):
         _alt_set(self.combobox_importer, T.ANNOTATION_XXMI_IMPORTER, 2)
         _alt_set(self.label_xxmi_status, T.ANNOTATION_XXMI_STATUS, 2)
         _alt_set(self.button_launch_xxmi, T.ANNOTATION_XXMI_LAUNCH, 2)
+        _alt_set(self.button_download_xxmi, T.ANNOTATION_XXMI_DOWNLOAD, 2)
+        _alt_set(self.label_giml_hint, T.ANNOTATION_GAME_GIML_HINT, 2)
         _alt_set(self.button_open_work, T.ANNOTATION_D3DX_OPEN_WORK_DIR, 2)
         _alt_set(self.entry_gamepath, T.ANNOTATION_D3DX_SET_GAME_PATH, 2)
         _alt_set(self.button_filechoice, T.ANNOTATION_D3DX_SET_GAME_PATH, 2)
@@ -349,6 +365,33 @@ class D3dxManage(object):
             text, style = "已就绪", "success"
 
         self.label_xxmi_status.config(text=f"● {text}", bootstyle=style)
+        self.sbin_update_giml_hint()
+
+
+    def sbin_is_genshin_user(self) -> bool:
+        """当前用户是否为原神用户 (导入器为 GIMI, 未设置时由游戏路径推断)"""
+        if core.userenv.user_name is Ellipsis: return False
+
+        if self.sbin_get_importer() == module.giml_guide.SUPPORTED_IMPORTER:
+            return True
+
+        game_path = core.userenv.configuration.GamePath
+        return isinstance(game_path, str) and os.path.basename(game_path).lower() in module.giml_guide.SUPPORTED_EXE_NAMES
+
+
+    def sbin_update_giml_hint(self):
+        """原神用户显示 GIML 提示, 其他游戏隐藏"""
+        try: visible = self.sbin_is_genshin_user()
+        except Exception: visible = False
+
+        if visible == self.giml_hint_visible: return
+        self.giml_hint_visible = visible
+
+        if visible:
+            # before 第一个按钮: 先于按钮行分配空间, 占据游戏路径区底部整行
+            self.label_giml_hint.pack(side="bottom", fill="x", padx=10, pady=(0, 10), before=self.button_filechoice)
+        else:
+            self.label_giml_hint.pack_forget()
 
 
     def sbin_sync_xxmi(self, silent: bool = False) -> bool:
@@ -555,6 +598,21 @@ class D3dxManage(object):
         core.userenv.configuration.XXMIImporter = importer
         self.sbin_sync_xxmi(silent=True)
         self.sbin_update_xxmi_status()
+
+
+    def bin_download_xxmi(self, *_):
+        try:
+            module.xxmi.open_releases()
+            core.log.info(f"打开 XXMI Launcher 下载页面 {module.xxmi.RELEASES_URL}")
+
+        except module.xxmi.XXMIError as e:
+            core.log.error(f"打开 XXMI Launcher 下载页面失败 {e}")
+            core.window.messagebox.showerror(title="打开失败", message=str(e))
+
+
+    def bin_open_giml(self, *_):
+        from giml_tool import open_window as open_giml_tool
+        open_giml_tool()
 
 
     def bin_launch_xxmi(self, *args, **kwds):

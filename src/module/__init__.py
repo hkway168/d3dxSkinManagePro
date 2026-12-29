@@ -6,6 +6,7 @@ from . import synchronization
 from . import extension
 from . import user_manage
 from . import xxmi
+from . import giml_guide
 from . import modpack
 from . import updater
 
@@ -26,6 +27,7 @@ __all__ = [
     "extension",
     "user_manage",
     "xxmi",
+    "giml_guide",
     "modpack",
     "updater",
     "index_manage",

@@ -166,6 +166,7 @@ HELP_SECTIONS: list[tuple[str, str]] = [
 
 ● XXMI Launcher
     本程序不再内置 3DMigoto，改为对接 XXMI Launcher。
+    「下载 XXMI」在浏览器中打开 XXMI Launcher 的 GitHub 下载页面。
     「选择 XXMI 目录」选择 XXMI Launcher 所在目录（含 XXMI Launcher Config.json）。
     「模组导入器」选择与游戏对应的导入器：
         GIMI 原神 / SRMI 崩坏：星穹铁道 / ZZMI 绝区零
@@ -182,6 +183,7 @@ HELP_SECTIONS: list[tuple[str, str]] = [
     选择后会自动识别对应的导入器并同步至 XXMI Launcher 配置。
     「启动游戏」由 XXMI Launcher 注入并启动游戏（等价于 --nogui 启动）。
     「打开游戏目录」在文件资源管理器中打开游戏所在目录。
+    当前用户为原神时，按钮下方会提示：如遇报错或断线，可使用「工具」中的「GIML 原神启动引导」（点击提示可直接打开）。
 
 ● Mods 管理（用户设置，仅对当前用户生效，修改后立即保存）
     显示空对象：默认关闭，开启后本地没有任何 Mod 的对象也会显示在对象列表中
@@ -228,6 +230,28 @@ HELP_SECTIONS: list[tuple[str, str]] = [
         导入过程可取消，取消或失败时会回滚本次新复制的文件、索引与分类改动。
         未登录时导入需选择目标用户（已有用户或新建用户）。
 
+● GIML 原神启动引导
+    GIML 是第三方闭源原神启动器，用于缓解模组导致的报错与断线问题，仅支持原神（GIMI 模式）。
+    加载器（3DMigoto）仍由 XXMI Launcher 下载与维护。
+    本工具只做引导：检查环境、定位 GIML 目录并提示配置步骤，不读取也不改写 GIML 的配置（其配置与日志均为加密数据）。
+    也可以脱离主程序直接运行：python ./src/giml_tool.py
+        1. 下载并定位 GIML
+           打开官方 Releases 页面下载并解压（所在盘符需为 NTFS，运行时需管理员权限），
+           然后选择包含 GIML.exe 的目录。会显示其自带的 d3d11.dll 版本与初始化状态。
+        2. 让 GIML 指向加载器目录
+           显示当前用户 work 目录的路径并可复制，检查其中是否已有 3DMigoto 加载器文件
+           （d3dx.ini、d3d11.dll）；缺少时请先在 XXMI Launcher 中安装 GIMI 并启动一次游戏。
+           点击「打开 GIML 设置」以管理员权限打开 GIML，在首次配置向导中选择
+           「GIMI 模式」，把上面的 work 路径填入加载器目录，选择游戏主程序后完成，
+           再勾选「我已在 GIML 中完成上述配置」。
+        3. 启动游戏
+           条件齐全后点击「以管理员启动游戏」，会以管理员权限运行 GIML.exe --auto-launch，
+           由 GIML 注入并启动游戏（UAC 提示需确认）。
+           「仅打开 GIML 界面」用于修改 GIML 设置，「打开日志目录」查看 GIML 日志。
+    当前用户不是原神时（游戏主程序不是 GenshinImpact.exe / YuanShen.exe 或导入器不是 GIMI），
+    工具会提示不符合使用条件，无法继续。
+    设置保存在 local\\giml_tool.json。
+
 ● 缓存清理工具
     卸载 Mod 时解压缓存会保留在 work\\Mods（disabled-<SHA> 文件夹）以加快再次加载，
     Mod 被删除后这些缓存也不会自动删除，可用此工具扫描并清理，释放硬盘空间。
@@ -267,7 +291,8 @@ resources\\
 local\\
     7zip\\7z.exe                导入与加载 Mod 所依赖的解压程序
     configuration              全局配置（含 XXMI 目录、托盘等设置）
-    screenshot_tool.json       截图工具的分辨率大小与呼出快捷键设置""",
+    screenshot_tool.json       截图工具的分辨率大小与呼出快捷键设置
+    giml_tool.json             GIML 原神启动引导的 GIML 目录与配置确认状态""",
     ),
     (
         "常见问题",
