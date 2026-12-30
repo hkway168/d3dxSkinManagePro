@@ -34,6 +34,7 @@ from window import dpi
 class containe ():
     action = threading.Lock()
     operation = threading.Lock()
+    instance = None
 
 
 TEMP = "temp"
@@ -246,8 +247,11 @@ class FailedDialog (object):
 class CacheCleanup (object):
     def __init__(self):
         if not containe.action.acquire(timeout=0.01):
-            core.window.messagebox.showerror(title="操作已被阻止", message="请勿重复启动该工具")
+            # 已打开则直接置于最前, 不重复创建也不提示
+            if containe.instance is not None: dialogs.bring_to_front(containe.instance.window)
             return
+
+        containe.instance = self
 
         self.data: dict[str, list[tuple[str, int]]] = {key: [] for key, *_ in LEVELS}
         self.scanned = False

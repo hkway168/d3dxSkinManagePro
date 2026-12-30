@@ -29,6 +29,9 @@ from window import dialogs, dpi
 # 窗口内容宽度 (96 DPI 基准, 实际按系统缩放换算)
 WINDOW_WIDTH = 660
 
+# 主程序内已打开的引导窗口 (防止重复打开)
+_instance = None
+
 
 def _bind_wrap(label, container, margin: int = 24, initial: int = 0):
     """按容器实际宽度为 label 设置换行宽度, 窗口缩放时文字自动重新换行 (参考 Mod 批量导出 / 导入窗口)"""
@@ -426,7 +429,7 @@ class GimlGuide (object):
             self.button_launch.config(state="disabled")
         else:
             self._status(self.label_launch, "准备就绪, 将以管理员权限启动 GIML 并自动进入游戏\n"
-                                            "UAC 提示需要确认, GIML 完成注入后会自动关闭", "success")
+                                            "如 Windows 弹出 UAC 授权提示请确认, GIML 完成注入后会自动关闭", "success")
             self.button_launch.config(state="normal")
 
         self._refit()
@@ -500,12 +503,8 @@ class GimlGuide (object):
         self.refresh()
 
     def bin_launch(self, *_):
-        if not module.giml_guide.is_elevated():
-            if not _askyesno(self.window, "以管理员启动",
-                             "将以管理员权限运行 GIML\n\n"
-                             "Windows 会弹出 UAC 授权提示, 需要确认后才能启动游戏。\n\n是否继续?"):
-                return
-
+        # 不再额外弹确认框: 需要授权时 Windows 的 UAC 提示本身就是确认 (可在其中取消),
+        # UAC 已设为不提示或本程序已是管理员时则直接启动
         try:
             module.giml_guide.launch(auto=True)
 
@@ -558,14 +557,6 @@ def _showinfo(parent, title: str, message: str):
     tkinter.messagebox.showinfo(title=title, message=message, parent=parent)
 
 
-def _askyesno(parent, title: str, message: str) -> bool:
-    box = _messagebox()
-    if box is not None:
-        return bool(box.askyesno(title=title, message=message, parent=parent))
-
-    return bool(tkinter.messagebox.askyesno(title=title, message=message, parent=parent))
-
-
 def _entry_set(entry, text: str):
     entry.config(state="normal")
     entry.delete(0, "end")
@@ -579,7 +570,11 @@ def open_window(*_):
         core.window.messagebox.showerror(title="无法打开", message="请先登录用户环境")
         return
 
-    GimlGuide(master=core.window.mainwindow)
+    # 已打开则直接置于最前, 不重复创建
+    global _instance
+    if _instance is not None and dialogs.bring_to_front(_instance.window): return
+
+    _instance = GimlGuide(master=core.window.mainwindow)
 
 
 def main():

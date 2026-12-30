@@ -82,6 +82,19 @@ def center_window(window, parent=None, width: int | None = None, height: int | N
     window.geometry(f"{w}x{h}+{x}+{y}")
 
 
+def bring_to_front(window) -> bool:
+    """若窗口仍存在则还原并置于最前, 返回是否成功 (用于工具窗口防重复打开)"""
+    try:
+        if window is None or not window.winfo_exists(): return False
+        if window.state() == "iconic": window.deiconify()
+        window.lift()
+        window.focus_force()
+        return True
+
+    except Exception:
+        return False
+
+
 def _set_icon(window):
     try:
         window.iconbitmap(default=core.env.file.local.iconbitmap)

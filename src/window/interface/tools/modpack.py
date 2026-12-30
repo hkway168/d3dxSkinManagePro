@@ -24,6 +24,7 @@ from constant import *
 
 class container ():
     action = threading.Lock()
+    instance = None
 
 
 class _ScrollFrame (ttkbootstrap.Frame):
@@ -207,8 +208,11 @@ class TargetUserDialog (object):
 class ModPackTool (object):
     def __init__(self):
         if not container.action.acquire(blocking=False):
-            core.window.messagebox.showerror(title="操作已被阻止", message="请勿重复启动该工具")
+            # 已打开则直接置于最前, 不重复创建也不提示
+            if container.instance is not None: dialogs.bring_to_front(container.instance.window)
             return
+
+        container.instance = self
 
         self.busy = False
         self.mode = ""
