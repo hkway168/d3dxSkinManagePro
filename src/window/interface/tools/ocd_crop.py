@@ -48,6 +48,7 @@ import win32clipboard
 # libs
 import core
 from constant import *
+from libs import atomic
 
 # local
 from window import dialogs
@@ -695,8 +696,7 @@ def save_settings(**changes):
         if directory and not os.path.isdir(directory):
             os.makedirs(directory, exist_ok=True)
 
-        with open(path, "w", encoding="utf-8") as fileobject:
-            json.dump(data, fileobject, ensure_ascii=False, indent=4)
+        atomic.write_json(path, data, ensure_ascii=False, indent=4)
 
     except Exception as e:
         core.log.error(f"保存截图工具设置失败 {e.__class__.__name__}: {e}", L.WINDOW)

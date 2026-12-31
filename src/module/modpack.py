@@ -28,6 +28,7 @@ import datetime
 # self
 import core
 from constant import *
+from libs import atomic
 
 
 MANIFEST_NAME = "_manifest.json"
@@ -866,12 +867,15 @@ class OfflineUserTarget (object):
     def add_items(self, index_path: str, items: dict) -> int:
         data = {K.INDEX.MODS: {}}
         if os.path.isfile(index_path):
+            # 已有索引无法解析时不能当作空文件覆盖, 否则其中的全部条目都会丢失
             try:
                 with open(index_path, "r", encoding="utf-8") as file_object: loaded = json.load(file_object)
-                if isinstance(loaded, dict):
-                    data = loaded
-            except Exception:
-                ...
+            except Exception as e:
+                raise ModPackError(f"索引文件已损坏, 为避免覆盖已取消写入: {index_path}\n"
+                                   f"可在「工具」→「索引检查与修复」中处理\n{_describe_error(e)}")
+            if not isinstance(loaded, dict):
+                raise ModPackError(f"索引文件格式错误, 为避免覆盖已取消写入: {index_path}")
+            data = loaded
         if not isinstance(data.get(K.INDEX.MODS), dict): data[K.INDEX.MODS] = {}
 
         original = data[K.INDEX.MODS]
@@ -884,15 +888,7 @@ class OfflineUserTarget (object):
         if not added: return 0
 
         os.makedirs(os.path.dirname(index_path) or ".", exist_ok=True)
-        temp_path = f"{index_path}.tmp-{uuid.uuid4().hex[:8]}"
-        try:
-            with open(temp_path, "w", encoding="utf-8") as file_object:
-                json.dump(data, file_object, ensure_ascii=False, indent=4)
-            os.replace(temp_path, index_path)
-        except Exception:
-            try: os.remove(temp_path)
-            except OSError: ...
-            raise
+        atomic.write_json(index_path, data, ensure_ascii=False, indent=4)
 
         if self._index_shas is None: self._index_shas = self._load_index_shas()
         self._index_shas.update(items.keys())
@@ -920,7 +916,7 @@ class OfflineUserTarget (object):
         if os.path.isdir(self.classification_dir):
             for name in sorted(os.listdir(self.classification_dir)):
                 path = os.path.join(self.classification_dir, name)
-                if os.path.isfile(path): result.append((name, path))
+                if os.path.isfile(path) and not atomic.is_temp_file(name): result.append((name, path))
         return result
 
     def _read_class_file(self, path: str) -> list[str]:
@@ -940,15 +936,7 @@ class OfflineUserTarget (object):
     def write_classification(self, class_: str, objects: list[str]) -> None:
         os.makedirs(self.classification_dir, exist_ok=True)
         path = os.path.join(self.classification_dir, class_)
-        temp_path = f"{path}.tmp-{uuid.uuid4().hex[:8]}"
-        try:
-            with open(temp_path, "w", encoding="utf-8") as file_object:
-                file_object.write("".join(f"{x}\n" for x in objects))
-            os.replace(temp_path, path)
-        except Exception:
-            try: os.remove(temp_path)
-            except OSError: ...
-            raise
+        atomic.write_text(path, "".join(f"{x}\n" for x in objects), encoding="utf-8")
         self._classification_cache[class_] = list(objects)
 
     def object_class(self, object_: str):
@@ -967,8 +955,7 @@ class OfflineUserTarget (object):
 
     def write_class_order(self, order: list[str]) -> None:
         os.makedirs(self.home, exist_ok=True)
-        with open(self.class_order_file, "w", encoding="utf-8") as file_object:
-            json.dump(order, file_object, ensure_ascii=False, indent=4)
+        atomic.write_json(self.class_order_file, order, ensure_ascii=False, indent=4)
 
     def after_commit(self, thumbnails: int) -> None:
         ...
@@ -1050,6 +1037,14 @@ def _merge_thumbnails(thumbnail_root: str, package_dir: str, manifest: dict) -> 
             _log("error", f"还原缩略图失败 {name}: {e.__class__.__name__}: {e}")
 
     return copied, skipped, failed
+
+
+def _rollback_copied(paths: list[str]) -> None:
+    """删除本次导入新复制的原始文件; 删除失败的文件会成为无索引的孤立文件, 记录日志以便排查"""
+    for path in paths:
+        try: os.remove(path)
+        except FileNotFoundError: ...
+        except OSError as e: _log("error", f"回滚删除失败, 残留孤立文件 {path}: {e.__class__.__name__}: {e}")
 
 
 def import_package(package_dir: str, include_preview: bool = True, include_thumbnail: bool = True,
@@ -1195,16 +1190,12 @@ def import_package_for(package_dir: str, target, include_preview: bool = True, i
         cancelled = True
 
     except Exception:
-        for path in copied_new:
-            try: os.remove(path)
-            except OSError: ...
+        _rollback_copied(copied_new)
         raise
 
     if cancelled:
         # 尚未写入索引与分类, 删除本次新复制的文件即可恢复原状
-        for path in copied_new:
-            try: os.remove(path)
-            except OSError: ...
+        _rollback_copied(copied_new)
         return {
             "cancelled": True, "imported": 0, "skipped_existing": 0, "failed": [],
             "missing": missing, "previews": 0, "thumbnails": 0, "repaired": 0,
@@ -1225,9 +1216,7 @@ def import_package_for(package_dir: str, target, include_preview: bool = True, i
         try:
             indexed = target.add_items(index_path, new_items)
         except Exception:
-            for path in copied_new:
-                try: os.remove(path)
-                except OSError: ...
+            _rollback_copied(copied_new)
             raise
 
     # 合并分类与顺序

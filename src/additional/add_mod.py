@@ -13,6 +13,7 @@ import ttkbootstrap
 # project
 import core
 from constant import *
+from libs import atomic
 
 
 
@@ -58,11 +59,11 @@ class AddMods(object):
         # 如果 index 里面已经存储过该 SHA 的数据则直接保存 Mod 文件
         if core.module.mods_index.get_item(self.SHA) is not None:
             try:
-                with open(os.path.join(core.env.directory.resources.mods, self.SHA), 'wb') as fileobject:
-                    fileobject.write(self.content)
+                atomic.write_bytes(os.path.join(core.env.directory.resources.mods, self.SHA), self.content)
 
-            except Exception:
-                core.window.messagebox.showerror(title='未知错误', message='Mod 文件保存错误\n未知错误')
+            except Exception as e:
+                core.log.error(f"Mod 文件保存错误 {self.SHA} {e.__class__} {e}", L.WINDOW)
+                core.window.messagebox.showerror(title='保存失败', message=f'Mod 文件保存错误\n{e.__class__.__name__}: {e}')
                 return
 
             core.construct.event.set_event(E.MODS_INDEX_UPDATE)
@@ -254,11 +255,11 @@ class AddMods(object):
         }
 
         try:
-            with open(os.path.join(core.env.directory.resources.mods, self.SHA), 'wb') as fileobject:
-                fileobject.write(self.content)
+            atomic.write_bytes(os.path.join(core.env.directory.resources.mods, self.SHA), self.content)
 
-        except Exception:
-            core.window.messagebox.showerror(title='未知错误', message='Mod 文件保存错误\n未知错误')
+        except Exception as e:
+            core.log.error(f"Mod 文件保存错误 {self.SHA} {e.__class__} {e}", L.WINDOW)
+            core.window.messagebox.showerror(title='保存失败', message=f'Mod 文件保存错误\n{e.__class__.__name__}: {e}')
             return
 
         core.module.mods_index.item_data_new(filepath, self.SHA, datacontent)

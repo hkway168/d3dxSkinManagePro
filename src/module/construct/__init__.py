@@ -26,7 +26,7 @@ class Structural (structure.Structure):
         self.count: int
 
         self.__count = 0
-        self.__count_lock = threading._RLock()
+        self.__count_lock = threading.RLock()
 
         self.taskpool = taskpool.TaskPool(self, task_pool_size)
         self.eventtaskpool = taskpool.TaskPool(self, task_pool_size)

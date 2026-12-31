@@ -4,6 +4,7 @@ import os
 import shutil
 
 import libs.econfiguration
+from libs import atomic
 
 import core
 from constant import L
@@ -170,8 +171,7 @@ def update_user(user_name: str, new_name: str | None = None, description: str | 
     if description is not None:
         description_file = os.path.join(user_path, "description.txt")
         if description.strip():
-            with open(description_file, "w", encoding="utf-8") as fileobject:
-                fileobject.write(description)
+            atomic.write_text(description_file, description, encoding="utf-8")
         elif os.path.isfile(description_file):
             os.remove(description_file)
 
@@ -302,8 +302,7 @@ def create_user(user_name: str, description: str = "", game_path: str = "",
         configuration._con_asve_as_json(os.path.join(user_path, "configuration"))
 
         if description.strip():
-            with open(os.path.join(user_path, "description.txt"), "w", encoding="utf-8") as fileobject:
-                fileobject.write(description)
+            atomic.write_text(os.path.join(user_path, "description.txt"), description, encoding="utf-8")
 
         if picture_path:
             __set_picture(user_path, picture_path)

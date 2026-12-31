@@ -9,6 +9,7 @@ import threading
 
 import core
 from constant import *
+from libs import atomic
 
 
 UNCLASSIFIED = "未分类"
@@ -98,7 +99,7 @@ class ModsManage (object):
         # 仅记录本地已有的分类列表
 
         # 操作锁
-        self.__call_lock = threading._RLock()
+        self.__call_lock = threading.RLock()
 
         # 最近一次卸载自动删除缓存的结果: None 未删除, True 已删除, False 删除失败
         self.__unload_cache_deleted: bool | None = None
@@ -124,6 +125,8 @@ class ModsManage (object):
             for class_ in os.listdir(core.userenv.directory.classification):
                 path = os.path.join(core.userenv.directory.classification, class_)
                 if not os.path.isfile(path): continue
+                # 写入中断残留的临时文件不是分类
+                if atomic.is_temp_file(class_): continue
 
                 with open(path, "r", encoding="utf-8") as file_object:
                     file_content = file_object.readlines()
@@ -164,8 +167,7 @@ class ModsManage (object):
 
     def __write_reference_file(self, class_: str, objects: list[str]) -> None:
         path = os.path.join(core.userenv.directory.classification, class_)
-        with open(path, "w", encoding="utf-8") as file_object:
-            file_object.write("".join(f"{x}\n" for x in objects))
+        atomic.write_text(path, "".join(f"{x}\n" for x in objects), encoding="utf-8")
 
 
     def get_object_classes(self, object_: str) -> list[str]:
@@ -413,9 +415,8 @@ class ModsManage (object):
                 for class_, backup in backups.items():
                     if backup is None: continue
                     path = os.path.join(core.userenv.directory.classification, class_)
-                    try:
-                        with open(path, "wb") as file_object: file_object.write(backup)
-                    except OSError: ...
+                    try: atomic.write_bytes(path, backup)
+                    except OSError as e: core.log.error(f"回滚分类文件失败 {path} {e.__class__} {e}", L.MODULE_MODS_MANAGE)
                     self.__reference_classification[class_] = old_reference[class_]
                 raise
 
@@ -534,7 +535,8 @@ class ModsManage (object):
             try:
                 self.unload(object_, _notify=False, _keep_cache=not delete_old_cache)
                 self.__switch_cache_deleted = self.__unload_cache_deleted
-            except Exception: ...
+            except Exception as e:
+                core.log.error(f"切换 Mod 时卸载旧版本失败 {object_} {e.__class__} {e}", L.MODULE_MODS_MANAGE)
 
             # 更新缓存
             self.__table_loads[object_] = SHA
@@ -568,10 +570,12 @@ class ModsManage (object):
                     delete_target = new_path
 
             except FileNotFoundError:
-                ...
+                # 工作目录中已不存在 (被手动删除或移动), 视为已卸载
+                core.log.warn(f"卸载 Mod 时未找到工作目录 {object_} {SHA}", L.MODULE_MODS_MANAGE)
 
-            except Exception:
-                ...
+            except Exception as e:
+                # 常见原因: 文件被游戏占用或权限不足, 此时工作目录中的 Mod 可能仍处于启用状态
+                core.log.error(f"卸载 Mod 失败, 工作目录可能仍处于启用状态 {object_} {SHA} {e.__class__} {e}", L.MODULE_MODS_MANAGE)
 
             finally:
                 del self.__table_loads[object_]
@@ -700,8 +704,7 @@ def _read_class_order() -> list[str]:
 
 
 def _write_class_order(order: list[str]) -> None:
-    with open(core.userenv.file.classification_order, "w", encoding="utf-8") as file_object:
-        json.dump(order, file_object, ensure_ascii=False, indent=4)
+    atomic.write_json(core.userenv.file.classification_order, order, ensure_ascii=False, indent=4)
 
 
 def _list_sort_for_item_name(key) -> str:

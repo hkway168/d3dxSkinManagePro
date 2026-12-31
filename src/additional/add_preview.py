@@ -10,6 +10,7 @@ import PIL.ImageGrab
 
 # project
 import core
+from libs import atomic
 
 
 # 预览图最终保存的格式 (读取预览图时只识别这两种)
@@ -60,8 +61,7 @@ def save_preview(SHA: str, content: bytes, suffix: str) -> None:
         old_path = os.path.join(directory, f'{SHA}{old_suffix}')
         if os.path.isfile(old_path): os.remove(old_path)
 
-    with open(os.path.join(directory, f'{SHA}{suffix}'), 'wb') as fileobject:
-        fileobject.write(content)
+    atomic.write_bytes(os.path.join(directory, f'{SHA}{suffix}'), content)
 
 
 def apply_preview(SHA: str, content: bytes, suffix: str) -> bool:

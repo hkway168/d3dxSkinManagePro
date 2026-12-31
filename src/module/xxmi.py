@@ -197,7 +197,7 @@ def bind_work(importer: str, game_path: str | None = None, root: str | None = No
     if importer not in enabled: enabled.append(importer)
 
     try: shutil.copyfile(path, path + ".d3dxsm.bak")
-    except Exception: ...
+    except Exception as e: core.log.warn(f"备份 XXMI Launcher 配置失败 {e.__class__}: {e}")
 
     temp = path + ".d3dxsm.tmp"
     with open(temp, "w", encoding="utf-8") as fileobject:

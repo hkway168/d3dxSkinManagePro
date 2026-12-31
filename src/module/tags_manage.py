@@ -13,6 +13,7 @@ import threading
 # local
 import core
 from constant import *
+from libs import atomic
 
 
 EXTRA_ROW_WIDTH = 5
@@ -120,8 +121,7 @@ class TagsManage (object):
             if not update_file: return
             if not self._userf_path: raise RuntimeError("用户未登录")
 
-            with open(self._userf_path, "w", encoding="utf-8") as f:
-                f.write("".join(" ".join(row) + "\n" for row in self._users_tags))
+            atomic.write_text(self._userf_path, "".join(" ".join(row) + "\n" for row in self._users_tags), encoding="utf-8")
 
 
     def get_tags(self) -> list[list[str]]:

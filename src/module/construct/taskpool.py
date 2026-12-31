@@ -20,13 +20,13 @@ class TaskPool(object):
 
         self.master = master
 
-        self.__set_lock = threading._RLock()
+        self.__set_lock = threading.RLock()
         self.__table_answer = dict()
-        self.__table_answer_lock = threading._RLock()
+        self.__table_answer_lock = threading.RLock()
         self.__table_task = list()
-        self.__table_task_lock = threading._RLock()
+        self.__table_task_lock = threading.RLock()
         self.__table_runing = dict()
-        self.__table_runing_lock = threading._RLock()
+        self.__table_runing_lock = threading.RLock()
 
         self.set_task_pool_size(task_pool_size)
 

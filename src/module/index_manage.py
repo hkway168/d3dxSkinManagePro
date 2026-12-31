@@ -18,7 +18,7 @@ class IndexManage (object):
         self.__json_index_file_list = []
 
         # 操作锁
-        self.__call_lock = threading._RLock()
+        self.__call_lock = threading.RLock()
 
 
     def update_index_file_list(self):

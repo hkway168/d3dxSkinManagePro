@@ -9,6 +9,7 @@ from . import xxmi
 from . import giml_guide
 from . import modpack
 from . import updater
+from . import index_check
 
 from .index_manage import IndexManage
 from .mods_index import ModsIndex
@@ -30,6 +31,7 @@ __all__ = [
     "giml_guide",
     "modpack",
     "updater",
+    "index_check",
     "index_manage",
     "mods_index",
     "mods_manage",

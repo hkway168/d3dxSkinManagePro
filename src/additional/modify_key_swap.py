@@ -18,6 +18,7 @@ import ttkbootstrap
 # project
 import core
 from constant import *
+from libs import atomic
 
 from . import modify_item_data
 
@@ -676,8 +677,7 @@ class ModifyKeySwap (object):
 
                 if content == origin: continue
 
-                with open(ini_file, 'w', encoding=encoding) as f:
-                    f.write(content)
+                atomic.write_text(ini_file, content, encoding=encoding)
 
                 core.log.info(f"已修改切换键 {ini_file}", LOG_NAME)
 

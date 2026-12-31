@@ -12,6 +12,7 @@ import ttkbootstrap
 # project
 import core
 from constant import *
+from libs import atomic
 from window import dpi
 from window.popup_menu import PopupMenu
 
@@ -79,8 +80,7 @@ def _losing_pattern_classes(old: str, new: str) -> list[str]:
 
 
 def _write_classification_file(classname: str, content: str) -> None:
-    with open(_classification_path(classname), 'w', encoding='utf-8') as f:
-        f.write(content)
+    atomic.write_text(_classification_path(classname), content, encoding='utf-8')
 
 
 def _remove_classification_file(classname: str) -> None:

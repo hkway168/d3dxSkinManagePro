@@ -12,6 +12,7 @@ from window import dpi
 from . import ocd_crop
 from . import cache_cleanup
 from . import modpack
+from . import index_check
 
 TEXT = """
 截图工具
@@ -53,6 +54,14 @@ GIML 原神启动引导
 GIML 是第三方原神启动器, 用于缓解模组导致的报错与断线问题, 仅支持原神 (GIMI 模式)
 加载器仍由 XXMI Launcher 下载与维护, 本工具检查环境并引导完成 GIML 配置
 配置完成后以管理员权限启动 GIML 并自动进入游戏
+"""
+
+TEXT_INDEX_CHECK = """
+索引检查与修复
+
+检查 Mod 索引与原始文件是否一致
+隔离损坏的索引、移除缺少原始文件的条目、恢复无索引的原始文件
+修改索引前会先备份, 不会删除任何 Mod 原始文件
 """
 
 TAGS_EDIT_TIPS = "空格分隔标签, 换行分行; 每一行在标签选择器中显示为一行。\n末尾自动追加的是 Mod 中已出现过的标签, 保存后会一并记录为可选标签。"
@@ -177,10 +186,12 @@ class Tools (object):
         self.card_tags_edit = ToolCard(self.frame, *parse_card_text(TEXT_TAGS_EDIT), command=self.bin_open_tags_edit)
         self.card_modpack = ToolCard(self.frame, *parse_card_text(TEXT_MODPACK), command=self.bin_open_modpack)
         self.card_giml = ToolCard(self.frame, *parse_card_text(TEXT_GIML), command=self.bin_open_giml)
+        self.card_index_check = ToolCard(self.frame, *parse_card_text(TEXT_INDEX_CHECK), command=self.bin_open_index_check)
 
         # 每行三列排列, 列宽统一, 同行行高自动一致, 保证各卡片大小一致
         # 所有卡片使用相同的单元格内边距, 避免边缘间距占用卡片自身尺寸导致大小不一
-        cards = (self.card_ocd_crop, self.card_cache_cleanup, self.card_tags_edit, self.card_modpack, self.card_giml)
+        cards = (self.card_ocd_crop, self.card_cache_cleanup, self.card_tags_edit, self.card_modpack, self.card_giml,
+                 self.card_index_check)
         for index, card in enumerate(cards):
             card.grid(row=index // 3, column=index % 3, sticky="nsew", padx=half, pady=half)
 
@@ -226,6 +237,14 @@ class Tools (object):
             return
 
         modpack.open_window()
+
+
+    def bin_open_index_check(self, *_):
+        if core.userenv.user_name is Ellipsis:
+            core.window.messagebox.showerror(title="无法打开", message="请先登录用户环境")
+            return
+
+        index_check.IndexCheck()
 
 
     def bin_open_giml(self, *_):

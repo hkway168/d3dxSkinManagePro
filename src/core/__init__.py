@@ -123,12 +123,9 @@ def _exit():
         (log.close, ())
     ]
 
-    try:
-        # todo 程序推出时应该保存用户数据
+    # 已登录时一并保存用户配置 (index 等用户数据在每次修改时已即时写入)
+    if userenv.user_name is not Ellipsis:
         task_list.insert(0, (userenv.configuration._con_asve_as_json, (userenv.file.configuration, )))
-
-    except Exception as e:
-        ...
 
     log.info("正在回收资源...", L.CORE_EXIT)
     for task in task_list:
@@ -136,7 +133,9 @@ def _exit():
             task[0](*task[1])
 
         except Exception as e:
-            ...
+            # 日志可能已经关闭, 记录失败时同样忽略
+            try: log.error(f"回收资源失败 {getattr(task[0], '__qualname__', task[0])} {e.__class__}: {e}", L.CORE_EXIT)
+            except Exception: ...
 
 
 __all__ = [

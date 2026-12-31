@@ -9,6 +9,8 @@ import json
 
 from typing import Union
 
+from . import atomic
+
 
 __version__ = "0.5.3"
 
@@ -94,9 +96,7 @@ class Configuration(object):
 
         __data = self._con_get_data()
         string = json.dumps(__data)
-        with open(target, 'w') as fobj:
-            fobj.write(string)
-            fobj.flush()
+        atomic.write_text(target, string, encoding='utf-8')
 
 
     def _con_get_value(self, __key: str) -> Union[int, float, str, bool, list, tuple, dict, None]:

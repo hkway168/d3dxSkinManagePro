@@ -21,6 +21,7 @@ import threading
 # project
 import core
 from constant import *
+from libs import atomic
 
 
 KEY_DEFAULT = "default"
@@ -170,8 +171,7 @@ def _save() -> None:
     with _lock:
         settings = _get()
         try:
-            with open(path, "w", encoding="utf-8") as file_object:
-                json.dump(settings, file_object, ensure_ascii=False, indent=4)
+            atomic.write_json(path, settings, ensure_ascii=False, indent=4)
 
         except Exception as e:
             core.log.error(f"保存选择列表排序设置失败 {e.__class__} {e}", L.WINDOS_MODS_MANAGE)

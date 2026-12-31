@@ -10,6 +10,7 @@ import threading
 import core
 
 from constant import *
+from libs import atomic
 
 
 class ModsIndex (object):
@@ -39,7 +40,7 @@ class ModsIndex (object):
         # 所包含的 SHA list 为 value
 
         # 操作锁
-        self.__call_lock = threading._RLock()
+        self.__call_lock = threading.RLock()
 
 
     def clear(self):
@@ -206,7 +207,7 @@ class ModsIndex (object):
         with self.__call_lock:
             if file_from not in self.__original_index: return None
             newfilecontent = json.dumps(self.__original_index[file_from], ensure_ascii=False, sort_keys=False, indent=4)
-            with open(file_from, "w", encoding=K.CODE.U8) as fileobject: fileobject.write(newfilecontent)
+            atomic.write_text(file_from, newfilecontent, encoding=K.CODE.U8)
 
 
     def item_data_update(self, SHA: str, data: dict) -> bool:
@@ -274,13 +275,17 @@ class ModsIndex (object):
             if from_ not in self.__original_index:
                 content = {K.INDEX.MODS: {}}
                 if os.path.isfile(from_):
+                    # 已有索引无法解析时不能当作空文件覆盖, 否则其中的全部条目都会丢失
                     try:
                         with open(from_, "r", encoding="utf-8") as file_object:
                             loaded = json.load(file_object)
-                        if isinstance(loaded, dict):
-                            content = loaded
-                    except Exception:
-                        ...
+                    except Exception as e:
+                        core.log.error(f"index 文件无法解析, 已取消写入 {from_} {e.__class__} {e}", L.MODULE_MODS_INDEX)
+                        raise ValueError(f"索引文件已损坏, 为避免覆盖已取消写入: {from_}\n"
+                                         f"可在「工具」→「索引检查与修复」中处理") from e
+                    if not isinstance(loaded, dict):
+                        raise ValueError(f"索引文件格式错误, 为避免覆盖已取消写入: {from_}")
+                    content = loaded
 
                 if not isinstance(content.get(K.INDEX.MODS), dict):
                     content[K.INDEX.MODS] = {}
@@ -393,9 +398,8 @@ class ModsIndex (object):
 
                 for from_, backup in backups.items():
                     if backup is None: continue
-                    try:
-                        with open(from_, "wb") as file_object: file_object.write(backup)
-                    except OSError: ...
+                    try: atomic.write_bytes(from_, backup)
+                    except OSError as e: core.log.error(f"回滚 index 文件失败 {from_} {e.__class__} {e}", L.MODULE_MODS_INDEX)
 
                 self.cache_update()
                 raise

@@ -24,13 +24,13 @@ class Event(object):
 
         self.master = master
 
-        self.__set_lock = threading._RLock()
+        self.__set_lock = threading.RLock()
         self.__table_event = []
-        self.__table_event_lock = threading._RLock()
+        self.__table_event_lock = threading.RLock()
 
         self.__signal = {}
         self.__wait = {}
-        self.__call_lock = threading._RLock()
+        self.__call_lock = threading.RLock()
 
         self.add_event(*event_list)
 

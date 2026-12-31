@@ -13,6 +13,7 @@ from typing import Union
 
 import core
 from constant import *
+from libs import atomic
 
 
 # 缩略图目录中会被加载的图片格式
@@ -129,8 +130,7 @@ def get_preview_image(SHA: str | None, width: int, height: int):
         target = os.path.join(core.userenv.directory.work_mods, SHA, f'preview{suffix}')
         if os.path.isfile(target):
             with open(target, 'rb') as fileobject:
-                with open(os.path.join(core.env.directory.resources.preview, f'{SHA}{suffix}'), 'wb') as tofileobject:
-                    tofileobject.write(fileobject.read())
+                atomic.write_bytes(os.path.join(core.env.directory.resources.preview, f'{SHA}{suffix}'), fileobject.read())
 
             return core.module.image.image_resize(target, width, height, tkimg=True)
 
