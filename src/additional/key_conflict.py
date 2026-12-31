@@ -2,7 +2,7 @@
 """快捷键冲突检测: 后台扫描已加载 Mod 的切换键, 在选择列表中标记冲突的 Mod
 
 加载 / 卸载 Mod 或刷新列表后自动在后台重新扫描 (ini 按修改时间缓存, 未变化的文件不会重复读取);
-冲突的 Mod 在选择列表中名称前显示 CONFLICT_MARK, 悬浮提示中列出冲突的按键与对方 Mod。
+仅高风险和待确认的 Mod 在选择列表中显示 CONFLICT_MARK, 悬浮提示中列出对应按键与对方 Mod。
 解析与冲突判定见 module.key_conflict, 详情窗口见 window.interface.tools.key_conflict。
 """
 
@@ -100,13 +100,14 @@ def _scan_once() -> None:
     work_mods = core.userenv.directory.work_mods
     entries, scanned = [], 0
 
-    for SHA in core.module.mods_manage.get_loaded_table().values():
+    loaded = core.module.mods_manage.get_loaded_table()
+    for SHA in loaded.values():
         path = os.path.join(work_mods, SHA)
         if not os.path.isdir(path): continue
         entries += logic.scan_mod_dir(path, SHA, _cache)
         scanned += 1
 
-    groups = logic.find_conflicts(entries)
+    groups = logic.find_conflicts(entries, {sha: name for name, sha in loaded.items()})
     shas = logic.conflict_shas(groups)
 
     with _lock:
@@ -114,7 +115,7 @@ def _scan_once() -> None:
         _state.update(user=user, groups=groups, shas=shas, scanned=scanned, time=time.time())
 
     if changed:
-        core.log.info(f"快捷键冲突: {len(groups)} 组, 涉及 {len(shas)} 个 Mod", LOG_NAME)
+        core.log.info(f"快捷键重叠: {len(groups)} 组, 需检查 {len(shas)} 个 Mod", LOG_NAME)
         try: core.window.mainwindow.after(0, core.window.interface.mods_manage.update_choices_list)
         except Exception: ...
 
@@ -163,7 +164,7 @@ def hover_text(SHA: str) -> str:
         lines.append(f"{key} 与 " + "、".join(describe(x) for x in others[:3]) + (" 等" if len(others) > 3 else ""))
 
     if not lines: return ""
-    return "\n\n⚠ 快捷键冲突:\n" + "\n".join(lines[:8]) + ("\n……" if len(lines) > 8 else "")
+    return "\n\n⚠ 快捷键可能冲突:\n" + "\n".join(lines[:8]) + ("\n……" if len(lines) > 8 else "")
 
 
 __all__ = [

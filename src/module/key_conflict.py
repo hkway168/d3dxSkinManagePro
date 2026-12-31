@@ -10,15 +10,16 @@
 未写出的修饰键不作要求 (按下与否都会触发), no_xxx 表示必须未按下, no_modifiers 表示四个修饰键都不能按下。
 因此两个绑定会被同时触发的条件是: 主按键相同, 且一方要求按下的修饰键不在另一方的禁止列表中。
 
-带 condition 的 [Key*] 节 (例如 condition = $active == 1) 通常只在对应角色出场时生效,
-不同角色之间同键往往可以共存, 因此冲突按 "双方都带生效条件" 与否区分严重程度。
+按绑定分别评估风险。不同对象的常见角色激活条件通常可以共存, 但不能据此推断任意条件互斥。
 
 本模块不依赖 core, 文件路径由调用方传入, 便于在测试中使用。
 """
 
 # std
 import os
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
+from functools import lru_cache
 
 
 MODIFIERS = ("ctrl", "alt", "shift", "win")
@@ -34,7 +35,15 @@ MODIFIER_ALIASES = {
 NO_MODIFIERS = "no_modifiers"
 
 LEVEL_HIGH = "high"
+LEVEL_REVIEW = "review"
+LEVEL_AFFECTED = "affected"
 LEVEL_LOW = "low"
+LEVEL_ORDER = (LEVEL_HIGH, LEVEL_REVIEW, LEVEL_AFFECTED, LEVEL_LOW)
+WARNING_LEVELS = (LEVEL_HIGH, LEVEL_REVIEW)
+
+# 合并 Mod 常用 $active0、$active1 等数字后缀区分角色激活变量。
+ACTIVE_VARIABLE = r"\$active(?:character)?[0-9]*"
+ACTIVE_CONDITION = re.compile(rf"{ACTIVE_VARIABLE}\s*==\s*1", re.IGNORECASE)
 
 KIND_SAME = "same"        # 修饰键完全相同
 KIND_OVERLAP = "overlap"  # 修饰键不同, 但存在同时满足双方的按法 (例如 x 与 ctrl x)
@@ -64,6 +73,12 @@ class KeyEntry (object):
     text: str          # ini 中的原始写法
     binding: Binding
     condition: str = ""
+    object_name: str = ""
+    level: str = LEVEL_LOW
+
+    @property
+    def needs_attention(self) -> bool:
+        return self.level in WARNING_LEVELS
 
 
 @dataclass
@@ -209,21 +224,54 @@ def scan_mod_dir(directory: str, sha: str, cache: IniCache | None = None) -> lis
 
 # -------------------------------------------------- 冲突
 
-def find_conflicts(entries: list[KeyEntry]) -> list[ConflictGroup]:
+@lru_cache(maxsize=512)
+def _requires_active(condition: str) -> bool:
+    """只认由 && 连接的必要条件。含有或、否定分组或不完整表达式时保留待确认。"""
+    depth = 0
+    found = False
+    for part in condition.split("&&"):
+        # 括号只允许包住完整的条件或条件组，不能把 !($x && $active == 1) 拆成正向判断。
+        term = part.strip()
+        while term.startswith("("):
+            depth += 1
+            term = term[1:].lstrip()
+        while term.endswith(")"):
+            depth -= 1
+            term = term[:-1].rstrip()
+        if depth < 0 or not term or any(c in term for c in "()&|?;"):
+            return False
+        if ACTIVE_CONDITION.fullmatch(term): found = True
+    return found and depth == 0
+
+
+def _risk(entry: KeyEntry, other: KeyEntry) -> str:
+    """从 entry 一侧评估一对重叠绑定, 不把无条件绑定的风险传给对方。"""
+    if not entry.condition: return LEVEL_HIGH
+    if not _requires_active(entry.condition): return LEVEL_REVIEW
+    if not entry.object_name or not other.object_name or entry.object_name == other.object_name:
+        return LEVEL_REVIEW
+    if not _requires_active(other.condition): return LEVEL_AFFECTED
+    return LEVEL_LOW
+
+
+def find_conflicts(entries: list[KeyEntry], objects: dict[str, str] | None = None) -> list[ConflictGroup]:
     """找出不同 Mod 之间的冲突, 按主按键分组
 
     同一 Mod 内部的同键绑定 (例如一个键同时切换多个部件) 是作者有意为之, 不算冲突。
     组内只包含至少与另一个 Mod 的绑定重叠的条目。
-    严重程度: 存在一对重叠的绑定中至少一方没有生效条件时为 high, 否则为 low。
+    objects 为 SHA 到对象名的映射。每条绑定保留最高风险, 组级别仅用于排序和汇总。
     """
+    objects = objects or {}
     by_key: dict[str, list[KeyEntry]] = {}
     for entry in entries:
-        by_key.setdefault(entry.binding.key, []).append(entry)
+        name = (objects.get(entry.sha, entry.object_name) or "").strip().casefold()
+        # 扫描结果独立于 ini 缓存, 重新加载其他 Mod 后风险可能变化。
+        by_key.setdefault(entry.binding.key, []).append(replace(entry, object_name=name, level=LEVEL_LOW))
 
     groups = []
     for key, items in by_key.items():
         involved: set[int] = set()
-        kinds, level = set(), LEVEL_LOW
+        kinds = set()
 
         for i in range(len(items)):
             for j in range(i + 1, len(items)):
@@ -233,34 +281,40 @@ def find_conflicts(entries: list[KeyEntry]) -> list[ConflictGroup]:
                 if kind is None: continue
                 involved.update((i, j))
                 kinds.add(kind)
-                if not a.condition or not b.condition: level = LEVEL_HIGH
+                for entry, other in ((a, b), (b, a)):
+                    entry.level = min(entry.level, _risk(entry, other), key=LEVEL_ORDER.index)
 
         if not involved: continue
-        groups.append(ConflictGroup(key, [items[x] for x in sorted(involved)], level, kinds))
+        rows = [item for i, item in enumerate(items) if i in involved]
+        rows.sort(key=lambda e: LEVEL_ORDER.index(e.level))
+        groups.append(ConflictGroup(key, rows, rows[0].level, kinds))
 
-    groups.sort(key=lambda g: (g.level != LEVEL_HIGH, g.key))
+    groups.sort(key=lambda g: (LEVEL_ORDER.index(g.level), g.key))
     return groups
 
 
 def conflict_shas(groups: list[ConflictGroup]) -> set[str]:
-    return {sha for group in groups for sha in group.shas()}
+    return {entry.sha for group in groups for entry in group.entries if entry.needs_attention}
 
 
 def conflicts_of(sha: str, groups: list[ConflictGroup]) -> list[tuple[str, list[str]]]:
     """某个 Mod 涉及的冲突: [(按键显示文本, 其他 Mod 的 SHA 列表), ...]"""
     result = []
     for group in groups:
-        mine = [x for x in group.entries if x.sha == sha]
-        if not mine: continue
-        others = [x.sha for x in group.entries
-                  if x.sha != sha and any(overlap(m.binding, x.binding) for m in mine)]
-        if others: result.append((mine[0].binding.display(), list(dict.fromkeys(others))))
+        by_binding = {}
+        for mine in group.entries:
+            if mine.sha != sha or not mine.needs_attention: continue
+            others = by_binding.setdefault(mine.binding.display(), {})
+            for other in group.entries:
+                if other.sha == sha or not overlap(mine.binding, other.binding): continue
+                if _risk(mine, other) in WARNING_LEVELS: others[other.sha] = None
+        result.extend((key, list(others)) for key, others in by_binding.items() if others)
     return result
 
 
 __all__ = [
     "Binding", "KeyEntry", "ConflictGroup", "IniCache",
-    "LEVEL_HIGH", "LEVEL_LOW", "KIND_SAME", "KIND_OVERLAP",
+    "LEVEL_HIGH", "LEVEL_REVIEW", "LEVEL_AFFECTED", "LEVEL_LOW", "KIND_SAME", "KIND_OVERLAP",
     "normalize_key", "parse_binding", "overlap", "parse_ini_keys", "read_text",
     "iter_ini_files", "scan_mod_dir", "find_conflicts", "conflict_shas", "conflicts_of",
 ]

@@ -5,6 +5,7 @@ import os
 
 import pytest
 
+from conftest import SRC, Namespace, load_isolated
 from module import key_conflict as kc
 
 
@@ -96,10 +97,13 @@ def test_find_conflicts_between_mods_only():
 
 
 def test_conflict_level_depends_on_conditions():
-    low = kc.find_conflicts([_entry("A", "x", "$active == 1"), _entry("B", "x", "$active == 1")])
-    high = kc.find_conflicts([_entry("A", "x", "$active == 1"), _entry("B", "x")])
+    objects = {"A": "甲", "B": "乙"}
+    low = kc.find_conflicts([_entry("A", "x", "$active == 1"), _entry("B", "x", "$active == 1")], objects)
+    high = kc.find_conflicts([_entry("A", "x", "$active == 1"), _entry("B", "x")], objects)
     assert low[0].level == kc.LEVEL_LOW
+    assert kc.conflict_shas(low) == set()
     assert high[0].level == kc.LEVEL_HIGH
+    assert kc.conflict_shas(high) == {"B"}
 
     # 高优先级排在前面
     groups = kc.find_conflicts([
@@ -107,6 +111,92 @@ def test_conflict_level_depends_on_conditions():
         _entry("A", "z"), _entry("B", "z"),
     ])
     assert [g.key for g in groups] == ["Z", "A"]
+
+
+def test_scan_marks_only_unconditional_mod_and_clears_after_unload(core, tmp_path):
+    service = load_isolated("additional.key_conflict", os.path.join(SRC, "additional", "key_conflict.py"), {})
+    loaded = {"甲": "A", "乙": "B", "丙": "C"}
+    core.userenv = Namespace(user_name="test", directory=Namespace(work_mods=str(tmp_path)))
+    core.module.mods_manage = Namespace(get_loaded_table=loaded.copy)
+    core.module.mods_index = Namespace(get_item=lambda sha: None)
+    for sha, text in {
+        "A": "key = t\ncondition = $active == 1",
+        "B": "key = t",
+        "C": "back = t\ncondition = $ActiveCharacter==1",
+    }.items():
+        (tmp_path / sha).mkdir()
+        (tmp_path / sha / "main.ini").write_text("[KeySwap]\n" + text, encoding="utf-8")
+
+    service.schedule_rescan()
+    groups, scanned, _ = service.get_result()
+    assert scanned == 3
+    assert [(e.sha, e.level) for e in groups[0].entries] == [
+        ("B", kc.LEVEL_HIGH), ("A", kc.LEVEL_AFFECTED), ("C", kc.LEVEL_AFFECTED),
+    ]
+    assert service.mark("B") == service.CONFLICT_MARK
+    assert "T 与 A、C" in service.hover_text("B")
+    assert service.mark("A") == service.hover_text("A") == service.mark("C") == ""
+
+    del loaded["乙"]
+    service.schedule_rescan()
+    groups, scanned, _ = service.get_result()
+    assert scanned == 2 and groups[0].level == kc.LEVEL_LOW
+    assert not any(e.needs_attention for e in groups[0].entries)
+    assert not service.is_conflict("B")
+
+
+@pytest.mark.parametrize("objects", [{"A": "甲", "B": "甲"}, {"A": "甲"}, {}])
+def test_same_or_unknown_object_needs_review(objects):
+    entries = [_entry(sha, "t", "$active == 1") for sha in ("A", "B")]
+    groups = kc.find_conflicts(entries, objects)
+    assert groups[0].level == kc.LEVEL_REVIEW
+    assert kc.conflict_shas(groups) == {"A", "B"}
+
+
+@pytest.mark.parametrize("condition", [
+    "$active0 == 1",
+    "$active == 1 && $pneumousia == 0",
+    "$active == 1 && $pneumousia == 1",
+    "$mode!=0&&$ActiveCharacter12==1",
+    "(($mode == 1 && ($ACTIVE2 == 1)) && $toggle)",
+])
+def test_numbered_and_compound_activation_conditions(condition):
+    entries = kc.parse_ini_keys(f"[KeySwap]\nkey = y\ncondition = {condition}", sha="A")
+    entries.append(_entry("B", "ctrl y", "$active == 1"))
+    groups = kc.find_conflicts(entries, {"A": "甲", "B": "乙"})
+    assert [e.level for e in groups[0].entries] == [kc.LEVEL_LOW, kc.LEVEL_LOW]
+    assert kc.conflict_shas(groups) == set()
+    assert kc.conflicts_of("A", groups) == []
+
+    groups = kc.find_conflicts(entries + [_entry("C", "y")], {"A": "甲", "B": "乙", "C": "丙"})
+    assert kc.conflict_shas(groups) == {"C"}
+    assert all(e.level == kc.LEVEL_AFFECTED for e in groups[0].entries if e.sha != "C")
+
+
+@pytest.mark.parametrize("condition", [
+    "$enabled == 1", "$active == 0", "$active == 1 || $toggle",
+    "$active0 == 10", "$activeMode == 1", "$active1 != 1 && $mode == 1",
+    "$active == 1 && $mode == 0 || $toggle", "($toggle || $active0 == 1) && $mode",
+    "!($mode && $active == 1)", "($active == 1 && $mode", "$active == 1 &&",
+])
+def test_unrecognized_condition_is_not_assumed_to_be_role_scoped(condition):
+    entries = [_entry("A", "t", condition), _entry("B", "t", "$ACTIVE == 1")]
+    groups = kc.find_conflicts(entries, {"A": "甲", "B": "乙"})
+    assert groups[0].level == kc.LEVEL_REVIEW
+    assert kc.conflict_shas(groups) == {"A"}
+
+
+def test_risk_and_hover_are_specific_to_overlapping_bindings():
+    entries = [
+        _entry("A", "ctrl t"), _entry("A", "no_ctrl t", "$active == 1"),
+        _entry("B", "ctrl t", "$active == 1"), _entry("C", "no_ctrl t", "$active == 1"),
+    ]
+    groups = kc.find_conflicts(entries, {"A": "甲", "B": "乙", "C": "丙"})
+    assert kc.conflicts_of("A", groups) == [("Ctrl+T", ["B"])]
+    assert kc.conflicts_of("C", groups) == []
+    assert [e.level for e in groups[0].entries] == [
+        kc.LEVEL_HIGH, kc.LEVEL_AFFECTED, kc.LEVEL_LOW, kc.LEVEL_LOW,
+    ]
 
 
 def test_conflicts_of_lists_only_overlapping_mods():

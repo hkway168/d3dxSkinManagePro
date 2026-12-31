@@ -16,6 +16,7 @@ import ttkbootstrap
 # local
 import core
 from constant import *
+from module import key_condition
 from module import key_conflict as logic
 from window import dialogs
 from window import dpi
@@ -28,13 +29,12 @@ class containe ():
     instance = None
 
 
-TIPS = ("扫描所有已加载 Mod 解压缓存中 [Key*] 节的 key / back 按键, 列出不同 Mod 之间会被同一次按键同时触发的绑定。\n"
-        "未写出的修饰键不作要求, 因此 x 与 ctrl x 也会同时触发。"
-        "带 condition (如 $active == 1) 的切换键通常只在对应角色出场时生效, "
-        "双方都带生效条件时标记为「低」, 不同角色之间往往可以共存。\n"
-        "冲突的 Mod 在选择列表中名称前显示 ⚠, 鼠标悬停可查看冲突详情。")
+TIPS = ("默认只列出需要检查的绑定：无生效条件为「高风险」，同一对象或无法判断是否限制角色时为「待确认」。\n"
+        "不同对象的角色激活条件通常可以共存。勾选下方选项可查看受其他绑定影响的按键和低风险项。\n"
+        "选中无条件的绑定可「一键加条件」，修改前会备份缓存中的 INI。未指定修饰键时，x 和 ctrl x 可能同时触发。")
 
-LEVEL_TEXT = {logic.LEVEL_HIGH: "高", logic.LEVEL_LOW: "低"}
+LEVEL_TEXT = {logic.LEVEL_HIGH: "高风险", logic.LEVEL_REVIEW: "待确认",
+              logic.LEVEL_AFFECTED: "受影响", logic.LEVEL_LOW: "低风险"}
 KIND_TEXT = {logic.KIND_SAME: "按键相同", logic.KIND_OVERLAP: "组合键重叠"}
 
 
@@ -94,10 +94,14 @@ class KeyConflictWindow (object):
         frame_action = ttkbootstrap.Frame(self.window)
         frame_action.pack(side="bottom", fill="x", padx=10, pady=(0, 10))
 
+        self.show_all = ttkbootstrap.BooleanVar(value=False)
+        self.check_all = ttkbootstrap.Checkbutton(frame_action, variable=self.show_all, command=self.refresh)
+        self.check_all.pack(side="right")
+
         frame_list = ttkbootstrap.Frame(self.window)
         frame_list.pack(side="top", fill="both", expand=True, padx=10, pady=10)
 
-        columns = (("object", "对象", 130), ("section", "节", 130), ("text", "写法", 150),
+        columns = (("level", "风险", 80), ("object", "对象", 100), ("section", "节", 110), ("text", "写法", 120),
                    ("condition", "生效条件", 170))
         self.treeview = ttkbootstrap.Treeview(frame_list, columns=[x[0] for x in columns], show="tree headings",
                                               selectmode="browse", height=14, style=style)
@@ -113,19 +117,25 @@ class KeyConflictWindow (object):
         self.treeview.pack(side="left", fill="both", expand=True)
 
         try:
-            from window.interface.mods_manage import COLOR_STATE_DARK, COLOR_STATE_LIGHT, TAG_CACHED
+            from window.interface.mods_manage import COLOR_STATE_DARK, COLOR_STATE_LIGHT, TAG_CACHED, TAG_LOADED
             light = core.window.style.theme.mode == "light"
-            self.treeview.tag_configure(logic.LEVEL_HIGH, foreground=(COLOR_STATE_LIGHT if light else COLOR_STATE_DARK)[TAG_CACHED])
-            self.treeview.tag_configure(logic.LEVEL_LOW, foreground=muted_foreground())
+            colors = COLOR_STATE_LIGHT if light else COLOR_STATE_DARK
+            self.treeview.tag_configure(logic.LEVEL_HIGH, foreground="#b91c1c" if light else "#f87171")
+            self.treeview.tag_configure(logic.LEVEL_REVIEW, foreground=colors[TAG_CACHED])
+            self.treeview.tag_configure(logic.LEVEL_AFFECTED, foreground=muted_foreground())
+            self.treeview.tag_configure(logic.LEVEL_LOW, foreground=colors[TAG_LOADED])
         except Exception: ...
 
-        self.button_focus = ttkbootstrap.Button(frame_action, text="定位 Mod", width=12, bootstyle="info-outline",
+        self.button_focus = ttkbootstrap.Button(frame_action, text="定位 Mod", width=10, bootstyle="info-outline",
                                                 command=self.bin_focus)
-        self.button_edit = ttkbootstrap.Button(frame_action, text="编辑切换键", width=12, bootstyle="success-outline",
+        self.button_condition = ttkbootstrap.Button(frame_action, text="一键加条件", width=10, bootstyle="success",
+                                                    command=self.bin_condition)
+        self.button_edit = ttkbootstrap.Button(frame_action, text="编辑切换键", width=10, bootstyle="success-outline",
                                                command=self.bin_edit)
-        self.button_unload = ttkbootstrap.Button(frame_action, text="卸载该 Mod", width=12, bootstyle="danger-outline",
+        self.button_unload = ttkbootstrap.Button(frame_action, text="卸载该 Mod", width=10, bootstyle="danger-outline",
                                                  command=self.bin_unload)
         self.button_focus.pack(side="left")
+        self.button_condition.pack(side="left", padx=(10, 0))
         self.button_edit.pack(side="left", padx=(10, 0))
         self.button_unload.pack(side="left", padx=(10, 0))
 
@@ -160,9 +170,11 @@ class KeyConflictWindow (object):
 
     def update_buttons(self):
         if not self._alive(): return
-        state = "normal" if self.selected_entry() is not None else "disabled"
+        entry = self.selected_entry()
+        state = "normal" if entry is not None else "disabled"
         for button in (self.button_focus, self.button_edit, self.button_unload):
             button.config(state=state)
+        self.button_condition.config(state="normal" if entry and not entry.condition else "disabled")
 
 
     # ---------------------------------------------- 列表
@@ -178,21 +190,29 @@ class KeyConflictWindow (object):
         self.entries = {}
         reselect = None
 
+        show_all = self.show_all.get()
+        high = review = secondary = 0
         for gi, group in enumerate(groups):
+            warnings = [e for e in group.entries if e.needs_attention]
+            high += sum(e.level == logic.LEVEL_HIGH for e in warnings)
+            review += sum(e.level == logic.LEVEL_REVIEW for e in warnings)
+            secondary += len(group.entries) - len(warnings)
+            if not show_all and not warnings: continue
+
             mods = len(group.shas())
             kinds = "、".join(KIND_TEXT[x] for x in (logic.KIND_SAME, logic.KIND_OVERLAP) if x in group.kinds)
             parent = f"group-{gi}"
-            tree.insert("", "end", iid=parent, open=True, tags=(group.level,),
-                        text=f"{group.entries[0].binding.key}    {mods} 个 Mod · {LEVEL_TEXT[group.level]}",
-                        values=("", "", kinds, ""))
+            tree.insert("", "end", iid=parent, open=True,
+                        text=f"{group.key}    共 {mods} 个 Mod · {len(warnings)} 条需检查",
+                        values=("", "", "", kinds, ""))
 
-            for ei, entry in enumerate(group.entries):
+            for ei, entry in enumerate(group.entries if show_all else warnings):
                 iid = f"entry-{gi}-{ei}"
                 item = core.module.mods_index.get_item(entry.sha)
                 item = item if isinstance(item, dict) else {}
-                tree.insert(parent, "end", iid=iid, tags=(group.level,),
+                tree.insert(parent, "end", iid=iid, tags=(entry.level,),
                             text=str(item.get(K.INDEX.NAME, entry.sha)),
-                            values=(item.get(K.INDEX.OBJECT, "?"), entry.section,
+                            values=(LEVEL_TEXT[entry.level], item.get(K.INDEX.OBJECT, "?"), entry.section,
                                     f"{entry.kind} = {entry.text}", entry.condition or "无"))
                 self.entries[iid] = entry
                 if selected_key == (entry.sha, entry.ini, entry.section, entry.kind, entry.text): reselect = iid
@@ -201,13 +221,13 @@ class KeyConflictWindow (object):
             tree.selection_set(reselect)
             tree.see(reselect)
 
+        self.check_all.config(text=f"显示受影响和低风险项（{secondary} 条）")
         if not scanned_at:
             status = "正在扫描..."
         else:
-            high = sum(1 for g in groups if g.level == logic.LEVEL_HIGH)
             at = time.strftime("%H:%M:%S", time.localtime(scanned_at))
-            status = f"已扫描 {scanned} 个已加载的 Mod ({at})"
-            status += f", 发现 {len(groups)} 组冲突 (高 {high} 组)" if groups else ", 未发现冲突"
+            status = f"已扫描 {scanned} 个 Mod ({at}) · "
+            status += f"高风险 {high} 条，待确认 {review} 条" if high or review else "没有需要检查的绑定"
 
         self.label_status.config(text=status)
         self.update_buttons()
@@ -234,6 +254,40 @@ class KeyConflictWindow (object):
         if entry is None: return
         from additional import modify_key_swap
         modify_key_swap.modify_key_swap(entry.sha)
+
+
+    def bin_condition(self, *_):
+        entry = self.selected_entry()
+        if entry is None or entry.condition: return
+        from additional import modify_key_swap
+        if modify_key_swap.selfstatus.action.locked():
+            core.window.messagebox.showwarning(title="一键加条件", message="请先关闭「编辑 Mod 切换键」窗口。", parent=self.window)
+            return
+
+        try:
+            user = core.userenv.user_name
+            if user is Ellipsis or not core.module.mods_manage.is_loaded_sha(entry.sha):
+                raise ValueError("该 Mod 已卸载，请重新扫描。")
+            work = core.userenv.directory.work_mods
+            edit = key_condition.prepare(entry, work)
+            message = (f"{self.service.describe(entry.sha)}\n{edit.path.name}  [{entry.section}]\n\n"
+                       f"添加 condition = {edit.condition}\n该节内所有 key / back 都会受此条件限制。")
+            if edit.position:
+                message += f"\n\n将新增 $active 变量，在 {edit.position} 绘制时激活，并在每帧结束后复位。"
+            message += "\n\n仅修改解压缓存，原文件将备份到同目录。确认保存？"
+            if not core.window.messagebox.askyesno(title="一键加条件", message=message, parent=self.window): return
+            if (core.userenv.user_name != user or core.userenv.directory.work_mods != work
+                    or not core.module.mods_manage.is_loaded_sha(entry.sha)):
+                raise ValueError("当前用户或 Mod 加载状态已变化，请重新扫描。")
+            backup = key_condition.save(edit)
+        except (OSError, ValueError) as exc:
+            core.window.messagebox.showerror(title="无法添加条件", message=str(exc), parent=self.window)
+            self.bin_scan()
+            return
+
+        core.log.info(f"已添加快捷键条件 {edit.path} [{entry.section}]，备份：{backup}", "key-conflict")
+        core.window.status.set_status("已添加快捷键条件，请在游戏中按 F10 重新加载")
+        self.bin_scan()
 
 
     def bin_unload(self, *_):
