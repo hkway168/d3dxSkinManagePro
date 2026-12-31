@@ -13,6 +13,10 @@ from . import ocd_crop
 from . import cache_cleanup
 from . import modpack
 from . import index_check
+from . import loadouts
+from . import key_conflict
+from . import lib_check
+from . import mod_search
 
 TEXT = """
 截图工具
@@ -62,6 +66,35 @@ TEXT_INDEX_CHECK = """
 检查 Mod 索引与原始文件是否一致
 隔离损坏的索引、移除缺少原始文件的条目、恢复无索引的原始文件
 修改索引前会先备份, 不会删除任何 Mod 原始文件
+"""
+
+TEXT_MOD_SEARCH = """
+全局搜索
+
+跨分类、跨对象搜索本地全部 Mod, 支持按名称 / 作者 / 标签 / 对象 / 分类限定字段
+可组合过滤 只看已加载 / 只看有缓存 / 只看置顶, 结果可定位或直接加载
+主界面按 Ctrl+F 也可打开
+"""
+
+TEXT_LOADOUTS = """
+组合预设
+
+把当前已加载的全部 Mod 保存为命名预设, 之后一键切换整套搭配
+应用时缺失的 Mod 会被跳过, 也可在分类右键菜单中快速保存与应用
+"""
+
+TEXT_KEY_CONFLICT = """
+快捷键冲突检测
+
+扫描已加载 Mod 的切换键 (key / back), 找出同一次按键会同时触发的绑定
+冲突的 Mod 在选择列表中显示 ⚠, 可定位、改键或卸载其中一个
+"""
+
+TEXT_LIB_CHECK = """
+库依赖检查
+
+扫描工作目录中的 RabbitFx、ORFix、SlotFix 等库与 Mod 的命名空间引用
+列出缺失的库与重复安装的库, 只做本地扫描, 不联网
 """
 
 TAGS_EDIT_TIPS = "空格分隔标签, 换行分行; 每一行在标签选择器中显示为一行。\n末尾自动追加的是 Mod 中已出现过的标签, 保存后会一并记录为可选标签。"
@@ -187,11 +220,16 @@ class Tools (object):
         self.card_modpack = ToolCard(self.frame, *parse_card_text(TEXT_MODPACK), command=self.bin_open_modpack)
         self.card_giml = ToolCard(self.frame, *parse_card_text(TEXT_GIML), command=self.bin_open_giml)
         self.card_index_check = ToolCard(self.frame, *parse_card_text(TEXT_INDEX_CHECK), command=self.bin_open_index_check)
+        self.card_mod_search = ToolCard(self.frame, *parse_card_text(TEXT_MOD_SEARCH), command=self.bin_open_mod_search)
+        self.card_loadouts = ToolCard(self.frame, *parse_card_text(TEXT_LOADOUTS), command=self.bin_open_loadouts)
+        self.card_key_conflict = ToolCard(self.frame, *parse_card_text(TEXT_KEY_CONFLICT), command=self.bin_open_key_conflict)
+        self.card_lib_check = ToolCard(self.frame, *parse_card_text(TEXT_LIB_CHECK), command=self.bin_open_lib_check)
 
         # 每行三列排列, 列宽统一, 同行行高自动一致, 保证各卡片大小一致
         # 所有卡片使用相同的单元格内边距, 避免边缘间距占用卡片自身尺寸导致大小不一
         cards = (self.card_ocd_crop, self.card_cache_cleanup, self.card_tags_edit, self.card_modpack, self.card_giml,
-                 self.card_index_check)
+                 self.card_index_check, self.card_mod_search, self.card_loadouts, self.card_key_conflict,
+                 self.card_lib_check)
         for index, card in enumerate(cards):
             card.grid(row=index // 3, column=index % 3, sticky="nsew", padx=half, pady=half)
 
@@ -245,6 +283,22 @@ class Tools (object):
             return
 
         index_check.IndexCheck()
+
+
+    def bin_open_mod_search(self, *_):
+        mod_search.open_window()
+
+
+    def bin_open_loadouts(self, *_):
+        loadouts.open_window()
+
+
+    def bin_open_key_conflict(self, *_):
+        key_conflict.open_window()
+
+
+    def bin_open_lib_check(self, *_):
+        lib_check.open_window()
 
 
     def bin_open_giml(self, *_):

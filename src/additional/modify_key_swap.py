@@ -697,6 +697,14 @@ class ModifyKeySwap (object):
             return
 
         clear_hover_cache()
+
+        # 切换键变化后重新检测快捷键冲突
+        try:
+            from . import key_conflict
+            key_conflict.rescan_async()
+        except Exception as e:
+            core.log.error(f"重新检测快捷键冲突失败 {e.__class__} {e}", LOG_NAME)
+
         core.window.status.set_status('切换键已保存, 游戏中按 F10 重新加载后生效')
         self.bin_cancel()
 

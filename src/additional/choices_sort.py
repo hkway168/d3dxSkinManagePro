@@ -295,8 +295,25 @@ def sort_sha_list(SHAs: list[str]) -> list[str]:
 
 
 def display_prefix(SHA: str) -> str:
-    """列表中显示在名称前的标记"""
-    return PIN_MARK if is_pinned(SHA) else ""
+    """列表中显示在名称前的标记: 快捷键冲突 + 置顶"""
+    prefix = PIN_MARK if is_pinned(SHA) else ""
+
+    try:
+        from . import key_conflict
+        prefix = key_conflict.mark(SHA) + prefix
+    except Exception as e:
+        core.log.error(f"获取快捷键冲突标记失败 {e.__class__} {e}", L.WINDOS_MODS_MANAGE)
+
+    return prefix
+
+
+def strip_prefix(text: str) -> str:
+    """去掉 display_prefix 添加的全部标记"""
+    from .key_conflict import CONFLICT_MARK
+    marks = (CONFLICT_MARK, PIN_MARK)
+    while text.startswith(marks):
+        for mark in marks: text = text.removeprefix(mark)
+    return text
 
 
 # -------------------------------------------------- 右键菜单
@@ -347,7 +364,7 @@ def add_to_menu(menu, SHAs: list[str] | None = None, separator: bool = True) -> 
 
 
 __all__ = [
-    "sort_sha_list", "display_prefix", "add_to_menu",
+    "sort_sha_list", "display_prefix", "strip_prefix", "add_to_menu",
     "set_key", "set_reverse", "toggle_flag", "reset",
     "is_pinned", "set_pinned", "record_recent", "migrate_sha",
 ]

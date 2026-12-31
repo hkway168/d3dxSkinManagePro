@@ -9,7 +9,7 @@ ANNOTATION_LOGOUT = """点击退出当前用户并返回登录界面
 
 ANNOTATION_MANAGE_CLASSIFICATION = "\n".join([
     "左键单击 查看对应类别的对象",
-    "右键单击 添加分类 / 管理分类 / 设置缩略图"
+    "右键单击 添加分类 / 管理分类 / 设置缩略图 / 组合预设"
 ])
 
 ANNOTATION_MANAGE_OBJECTS = "\n".join([
@@ -29,7 +29,8 @@ ANNOTATION_MANAGE_SEARCH = """可通过以下字段的内容筛选 Mod
 SHA、对象、名称、分级、作者、标签
 使用空格分割多个关键字
 使用 "!" 符号开头拒绝对应关键词
-切换对象仍然有效"""
+切换对象仍然有效
+按 Ctrl+F 打开全局搜索 (跨分类搜索全部 Mod)"""
 
 ANNOTATION_STYLE_THEME = """主题风格
 挑选一个你喜欢的色彩搭配

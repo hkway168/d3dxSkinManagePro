@@ -17,6 +17,7 @@ from window import dpi
 from window.popup_menu import PopupMenu
 
 from . import unload_mods
+from . import loadouts
 from . import fix_mod_script
 from . import set_thumbnail
 
@@ -653,6 +654,7 @@ class ClassificationContextMenu (_ContextMenu):
         self.menu.add_command(label='管理分类', command=lambda: manage_classification(preset))
         set_thumbnail.add_to_menu(self.menu, iid or None)
         unload_mods.add_to_menu(self.menu, iid or None)
+        loadouts.add_to_menu(self.menu)
         _add_fix_all(self.menu)
 
 

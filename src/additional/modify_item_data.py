@@ -20,6 +20,7 @@ from window.popup_menu import PopupMenu
 from . import fix_mod_script
 from . import modify_key_swap
 from . import choices_sort
+from . import loadouts
 
 
 class selfstatus (object):
@@ -449,6 +450,7 @@ def _apply_cache_to_source(old_SHA: str):
         was_loaded = core.module.mods_manage.is_loaded_sha(old_SHA)
         backup_path = _migrate_sha(old_SHA, new_SHA, object_, temp_file, was_loaded)
         choices_sort.migrate_sha(old_SHA, new_SHA)
+        loadouts.migrate_sha(old_SHA, new_SHA)
 
     finally:
         try:

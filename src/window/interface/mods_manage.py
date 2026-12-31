@@ -189,6 +189,10 @@ class ModsManage(object):
         # _alt_set(interface.mods_manage.treeview_choices, T.ANNOTATION_MANAGE_CHOICES)
         _alt_set(self.entry_search, T.ANNOTATION_MANAGE_SEARCH, 1)
 
+        # Ctrl+F 打开全局搜索 (跨分类 / 对象), 并带入当前搜索框的内容
+        for sequence in ("<Control-f>", "<Control-F>"):
+            core.window.mainwindow.bind(sequence, self.bin_open_global_search, add="+")
+
         # 此时主题已经应用完成, 可以取到主题明暗类型
         self.apply_choices_tag_style()
 
@@ -321,6 +325,12 @@ class ModsManage(object):
             try:
                 from additional import modify_key_swap
                 text += modify_key_swap.get_hover_text(iid)
+            except Exception: ...
+
+            # 与其他已加载 Mod 的快捷键冲突
+            try:
+                from additional import key_conflict
+                text += key_conflict.hover_text(iid)
             except Exception: ...
 
             core.window.annotation_toplevel.deiconify_content(text, 1)
@@ -536,13 +546,19 @@ class ModsManage(object):
 
         else:
             from additional import choices_sort
-            name = name.removeprefix(choices_sort.PIN_MARK)
+            name = choices_sort.strip_prefix(name)
             self.treeview_objects.item(self.treeview_objects.focus(), value=(name, ))
             core.module.mods_manage.load(SHA, delete_old_cache=True)
             choices_sort.record_recent(SHA)
             if core.module.mods_manage.get_switch_cache_deleted() is False:
                 try: core.window.status.set_status("Mod 已切换, 但旧缓存删除失败（可能被游戏占用）", 2)
                 except Exception: ...
+
+
+    def bin_open_global_search(self, *_):
+        from window.interface.tools import mod_search
+        mod_search.open_window(self.value_entry_search.get().strip())
+        return "break"
 
 
     def bin_refresh(self, *args):

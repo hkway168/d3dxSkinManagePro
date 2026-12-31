@@ -442,6 +442,17 @@ class ModsManage (object):
         return False
 
 
+    def get_local_sha_list(self) -> list[str]:
+        """本地已有原始文件且在索引中的全部 SHA"""
+        return self.__local_sha_lst.copy()
+
+
+    def get_loaded_table(self) -> dict[str, str]:
+        """已加载 Mod 表的副本 dict :: 对象名称 : SHA"""
+        with self.__call_lock:
+            return dict(self.__table_loads)
+
+
     def is_loaded_sha(self, SHA: str) -> bool:
         """该 SHA 是否正在被使用 (已加载到工作目录且处于启用状态)"""
         with self.__call_lock:
@@ -491,12 +502,13 @@ class ModsManage (object):
         core.construct.event.set_event(E.MODS_MANAGE_CACHE_REFRESHED)
 
 
-    def load(self, SHA: str, delete_old_cache: bool = False) -> None:
+    def load(self, SHA: str, delete_old_cache: bool = False, _notify: bool = True) -> None:
         """加载 Mod, 同一对象已加载的旧 SHA 会被卸载
 
         delete_old_cache: 用户主动切换 Mod (双击) 时传入 True,
             当前用户开启了「卸载 Mod 时删除缓存」则同时删除旧 SHA 的解压缓存;
             其他内部重新加载保持默认 False, 始终保留旧缓存
+        _notify: 批量加载 (例如应用组合预设) 时传入 False, 由调用方在全部完成后统一发出 MOD_LOADED
         """
         core.log.debug(f"加载 Mod {SHA}", L.MODULE_MODS_MANAGE)
         self.__switch_cache_deleted = None
@@ -541,7 +553,7 @@ class ModsManage (object):
             # 更新缓存
             self.__table_loads[object_] = SHA
 
-        core.construct.event.set_event(E.MOD_LOADED)
+        if _notify: core.construct.event.set_event(E.MOD_LOADED)
         return None
 
 

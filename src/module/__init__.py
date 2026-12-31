@@ -10,6 +10,10 @@ from . import giml_guide
 from . import modpack
 from . import updater
 from . import index_check
+from . import loadouts
+from . import key_conflict
+from . import lib_check
+from . import mod_search
 
 from .index_manage import IndexManage
 from .mods_index import ModsIndex
@@ -32,6 +36,10 @@ __all__ = [
     "modpack",
     "updater",
     "index_check",
+    "loadouts",
+    "key_conflict",
+    "lib_check",
+    "mod_search",
     "index_manage",
     "mods_index",
     "mods_manage",

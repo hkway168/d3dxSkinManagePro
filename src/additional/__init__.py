@@ -14,6 +14,7 @@ from . import hook_dropfiles
 from . import modify_classification
 from . import preview_actions
 from . import modify_item_data
+from . import key_conflict
 
 
 def safe_dropfiles(widget, func):
@@ -38,6 +39,7 @@ def initial():
     core.window.interface.mods_manage.label_preview.bind('<Motion>', preview_actions.bin_preview_hint_update)
     core.window.interface.mods_manage.label_preview.bind('<Leave>', preview_actions.bin_preview_hint_leave)
     modify_item_data.bind_context_menu(core.window.interface.mods_manage.treeview_choices)
+    key_conflict.initial()
 
 
 
